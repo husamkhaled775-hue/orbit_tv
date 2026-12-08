@@ -19,7 +19,7 @@ import org.json.JSONObject
  * (Streaming Parser على خيط خلفي يكتب دفعات مباشرة هون بدون تحميل كل الكتالوج
  * بالذاكرة دفعة وحدة).
  */
-class CatalogDb(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "orbit_catalog.db", null, 1) {
+class CatalogDb(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "orbit_catalog.db", null, 2) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -32,7 +32,10 @@ class CatalogDb(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "orbit_
                 "icon TEXT NOT NULL DEFAULT '', " +
                 "rating TEXT NOT NULL DEFAULT '', " +
                 "year TEXT NOT NULL DEFAULT '', " +
-                "stream_id INTEGER NOT NULL DEFAULT 0" +
+                "stream_id INTEGER NOT NULL DEFAULT 0, " +
+                // epg_channel_id: بس للقنوات المباشرة — المفتاح اللي بيربط
+                // القناة ببرامجها بجدول EPG (راجع EpgDb.kt)؛ فاضي للأفلام/المسلسلات
+                "epg_channel_id TEXT NOT NULL DEFAULT ''" +
                 ")"
         )
         db.execSQL("CREATE INDEX idx_type_cat ON items(type, category_id)")
@@ -96,7 +99,7 @@ class CatalogDb(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "orbit_
             val (where, args) = whereFor(type, categoryIdsCsv, search)
             val fullArgs = (args.toList() + listOf(limit.toString(), offset.toString())).toTypedArray()
             readableDatabase.rawQuery(
-                "SELECT uid,type,category_id,name,icon,rating,year,stream_id FROM items " +
+                "SELECT uid,type,category_id,name,icon,rating,year,stream_id,epg_channel_id FROM items " +
                     "WHERE $where ORDER BY name_lower LIMIT ? OFFSET ?",
                 fullArgs
             ).use { c ->
@@ -110,6 +113,7 @@ class CatalogDb(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "orbit_
                     o.put("rating", c.getString(5) ?: "")
                     o.put("year", c.getString(6) ?: "")
                     o.put("stream_id", c.getLong(7))
+                    o.put("epg_channel_id", c.getString(8) ?: "")
                     out.put(o)
                 }
             }

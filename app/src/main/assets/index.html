@@ -190,6 +190,8 @@
   .browse_search input{width:100%;height:42px;border-radius:21px;border:2px solid transparent;
     background:rgba(255,255,255,.08);color:#fff;font-size:14px;padding:0 18px;outline:none;font-family:inherit}
   .browse_search input.foc{border-color:var(--accent)}
+  .browse_guide_btn{padding:9px 18px;border-radius:18px;background:var(--pill);color:var(--txt);
+    font-size:13.5px;font-weight:700;cursor:pointer;white-space:nowrap}
   .browse_status{padding-inline:104px 40px;padding-block:0 12px;font-size:13px;color:var(--txt-dim);flex-shrink:0}
   .browse_scroll{flex:1;overflow-y:auto;padding-inline:104px 40px;padding-block:0 40px}
   .browse_grid{display:grid;grid-template-columns:repeat(6,1fr);gap:16px}
@@ -202,7 +204,49 @@
      (بدل الفراغ) لأن أغلب شعارات القنوات PNG شفافة */
   .gcard.kind-live .gposter{aspect-ratio:1/1;background-size:contain;background-position:center;
     background-repeat:no-repeat;background-color:rgba(255,255,255,.06)}
+
+  /* ---------------- شاشة دليل البرامج الشبكي (Full EPG Grid) ---------------- */
+  #epg{position:fixed;inset:0;z-index:240;background:var(--bg);display:flex;flex-direction:column}
+  #epg.off{display:none}
+  .epg_head{padding-block:24px 14px;padding-inline:104px 40px;font-size:22px;font-weight:800;flex-shrink:0}
+  .epg_head .epg_sub{font-size:13px;font-weight:400;color:var(--txt-dim);margin-top:4px}
+  .epg_body{flex:1;overflow:auto;position:relative;padding-inline:104px 40px;padding-block:0 40px}
+  .epg_now_line{position:absolute;top:0;bottom:0;width:2px;background:var(--accent);z-index:3;pointer-events:none}
+  .epg_row{display:flex;align-items:stretch;height:58px;border-bottom:1px solid rgba(255,255,255,.06)}
+  .epg_chan{width:160px;flex-shrink:0;display:flex;align-items:center;font-size:13.5px;font-weight:700;
+    color:var(--txt-dim);padding-inline-end:10px;position:sticky;inset-inline-start:0;background:var(--bg);z-index:2}
+  .epg_row.foc .epg_chan{color:var(--txt)}
+  .epg_timeline{position:relative;flex:1;height:100%;min-width:960px}
+  .epg_block{position:absolute;top:4px;bottom:4px;border-radius:6px;background:var(--pill);
+    padding:0 10px;display:flex;align-items:center;font-size:12.5px;color:var(--txt-dim);
+    overflow:hidden;white-space:nowrap;cursor:pointer}
+  .epg_block.live_now{box-shadow:inset 0 0 0 1px var(--accent);color:var(--txt)}
+  .epg_block.foc{background:var(--accent);color:#1a0b00}
+  .epg_empty{color:var(--txt-dim);font-style:italic;font-size:13px;display:flex;align-items:center;height:100%;padding-inline-start:10px}
+
+  /* ---------------- معاينة "طبقة العرض أثناء البث" (In-Player Overlay) ----------------
+     ما في مشغّل فيديو حقيقي بعد بـORBIT TV — هاي معاينة واجهة EPG فوق البث
+     (البرنامج الحالي + شريط تقدّم + التالي)، جاهزة فعليًا لتُربط بسطح فيديو
+     حقيقي لما يُبنى المشغّل؛ هلأ بتفتح فوق خلفية سوداء مع تنويه صريح بدل بث
+     حقيقي، بدون أي إيهام للمستخدم. */
+  #liveoverlay{position:fixed;inset:0;z-index:250;background:#000;display:flex;flex-direction:column;justify-content:flex-end}
+  #liveoverlay.off{display:none}
+  .lo_noplayer{position:absolute;top:0;left:0;right:0;bottom:0;display:flex;align-items:center;justify-content:center;
+    color:rgba(255,255,255,.45);font-size:15px;text-align:center;padding:40px}
+  .lo_card{position:relative;z-index:2;margin:0 60px 60px;background:rgba(10,10,12,.82);border-radius:14px;
+    padding:20px 26px;backdrop-filter:blur(6px)}
+  .lo_chan{font-size:14px;color:var(--txt-dim);margin-bottom:4px}
+  .lo_cur{font-size:19px;font-weight:800;margin-bottom:8px}
+  .lo_bar{height:5px;border-radius:3px;background:rgba(255,255,255,.15);overflow:hidden;margin-bottom:10px}
+  .lo_bar .lo_fill{height:100%;background:var(--accent)}
+  .lo_next{font-size:13.5px;color:var(--txt-dim)}
+  .lo_empty{font-size:14px;color:var(--txt-dim);font-style:italic}
   .gcard .gname{margin-top:7px;font-size:13px;color:var(--txt-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  /* سطر "البرنامج الحالي" تحت اسم القناة + شريط تقدّم زمني رفيع */
+  .gepg{margin-top:3px;font-size:11.5px;color:var(--txt-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .gepg.none{opacity:.55;font-style:italic}
+  .gepgbar{height:3px;border-radius:2px;background:rgba(255,255,255,.12);margin-top:4px;overflow:hidden}
+  .gepgbar .gepgfill{height:100%;background:var(--accent)}
   .gcard.foc .gposter{outline:2.5px solid var(--accent)}
   .gcard.foc .gname{color:#fff}
 </style>
@@ -282,6 +326,10 @@
   </div>
 
   <div id="browse" class="off"></div>
+
+  <div id="epg" class="off"></div>
+
+  <div id="liveoverlay" class="off"></div>
 
   <div id="toast" style="position:fixed;left:50%;bottom:28px;transform:translateX(-50%) translateY(20px);
     background:rgba(20,20,24,.95);color:#fff;padding:10px 18px;border-radius:8px;font-size:14px;
@@ -518,10 +566,20 @@ document.addEventListener('keydown', function(e){
   // ما نلمس منطق أي وحدة منهم.
   if(document.documentElement.getAttribute('dir')==='rtl'){ const tmp=K_LEFT; K_LEFT=K_RIGHT; K_RIGHT=tmp; }
 
+  // زر الريموت المخصص Info/Guide (مُفعّل أصلًا بـMainActivity.dispatchKeyEvent،
+  // KEYCODE_INFO/KEYCODE_GUIDE) — يفتح دليل البرامج الشبكي أثناء تصفّح
+  // قسم القنوات المباشرة، بالضبط زي أجهزة IPTV الحقيقية
+  if(e.key==='Info'){
+    if(screen==='browse' && BROWSE.type==='live') openEpgGridFromBrowse();
+    return;
+  }
+
   if(screen==='login'){ handleLoginKey(e, {K_LEFT,K_RIGHT,K_UP,K_DOWN,K_OK}); return; }
   if(screen==='browse'){ handleBrowseKey(e, {K_LEFT,K_RIGHT,K_UP,K_DOWN,K_OK}); return; }
   if(screen==='detail'){ handleDetailKey(e, {K_LEFT,K_RIGHT,K_UP,K_DOWN,K_OK}); return; }
   if(screen==='settings'){ handleSettingsKey(e, {K_LEFT,K_RIGHT,K_UP,K_DOWN,K_OK}); return; }
+  if(screen==='epg'){ handleEpgGridKey(e, {K_LEFT,K_RIGHT,K_UP,K_DOWN,K_OK}); return; }
+  if(screen==='liveoverlay'){ handleLiveOverlayKey(e); return; }
 
   if(zone==='nav'){
     if(K_UP){ moveNav(-1); }
@@ -561,7 +619,8 @@ const SettingsStore = {
       ],
       profiles:[{id:'p1',name:'Profile 1'}], activeProfile:'p1',
       pin:'', pinLockEnabled:false, skipIntro:false,
-      theme:'slate', accentPreset:'ember', dir:'ltr'
+      theme:'slate', accentPreset:'ember', dir:'ltr',
+      epgOffsetMinutes:0
     };
   },
   load(){
@@ -683,6 +742,18 @@ function renderPlayerSettings(){
     (s.subDelayMs>0?'+':'')+s.subDelayMs+' ms',
     null, (dir)=>{ let n=s.subDelayMs+dir*100; n=Math.max(-5000,Math.min(5000,n)); SettingsStore.set({subDelayMs:n}); renderSetContent(); focusSetContent(); }
   ));
+  wrap.appendChild(srow('EPG time offset', 'Corrects a provider\'s program guide clock if it runs early/late',
+    epgOffsetLabel(s.epgOffsetMinutes),
+    null, (dir)=>{ let n=s.epgOffsetMinutes+dir*30; n=Math.max(-720,Math.min(840,n)); SettingsStore.set({epgOffsetMinutes:n}); renderSetContent(); focusSetContent(); }
+  ));
+}
+function epgOffsetLabel(mins){
+  mins = mins||0;
+  if(mins===0) return '0 (no correction)';
+  const sign = mins>0 ? '+' : '-';
+  const abs = Math.abs(mins);
+  const h = Math.floor(abs/60), m = abs%60;
+  return sign + (h?h+'h':'') + (h&&m?' ':'') + (m?m+'m':'');
 }
 
 /* ---------------- Sections (hide/reorder) ---------------- */
@@ -803,6 +874,10 @@ function renderNetworkSettings(){
   const res=document.createElement('div'); res.className='st_result'; res.id='st_result';
   res.textContent='Not tested yet';
   $('set_content').appendChild(res);
+  const epgSub = EpgStore.lastImportTs() ? 'Last updated: '+new Date(EpgStore.lastImportTs()).toLocaleString() : 'Never updated yet';
+  wrap.appendChild(srow('Refresh program guide (EPG)', epgSub, EpgStore.importing?'Updating…':'',
+    ()=>{ const creds=CredsStore.load(); if(!creds){ toast('Log in first'); return; } EpgStore.startImportIfNeeded(creds, true); toast('Refreshing program guide in the background…'); renderSetContent(); focusSetContent(); }
+  ));
 }
 async function runSpeedTest(){
   const el=$('st_result'); if(!el) return;
@@ -987,7 +1062,10 @@ function detailActivate(){
   const it=DET.item; if(!it) return;
   if(DET.zone==='actions'){
     const acts=detailActions(it); const a=acts[DET.actionIdx]; if(!a) return;
-    if(a.id==='play') toast('Play — video player not built yet in this step');
+    if(a.id==='play'){
+      if(it.kind==='live') openLiveOverlay(it);
+      else toast('Play — video player not built yet in this step');
+    }
     else if(a.id==='trailer') toast('Trailer — playback not built yet in this step');
     else if(a.id==='next'){
       DET.epIdx=Math.min(it.episodes.length-1, DET.epIdx+1);
@@ -1099,6 +1177,82 @@ const Xtream = {
   streamUrlLive(creds, id, ext){ return this.apiBase(creds)+'/live/'+creds.username+'/'+creds.password+'/'+id+'.'+(ext||'m3u8'); },
   streamUrlVod(creds, id, ext){ return this.apiBase(creds)+'/movie/'+creds.username+'/'+creds.password+'/'+id+'.'+(ext||'mp4'); },
   streamUrlSeriesEp(creds, id, ext){ return this.apiBase(creds)+'/series/'+creds.username+'/'+creds.password+'/'+id+'.'+(ext||'mp4'); }
+};
+
+/* ============================================================
+   دليل البرامج (EPG) — xmltv.php عبر استيراد أصلي (Kotlin) بخيط خلفي
+   + تخزين مفهرس (EpgDb) + تحديث دوري بالخلفية، بنفس فلسفة الكتالوج
+   الضخم بالضبط. راجع EpgImport.kt/EpgDb.kt بـMainActivity للتفاصيل.
+   ============================================================ */
+const EpgStore = {
+  LAST_KEY:'xtream_epg_last_import_v1',
+  REFRESH_MS: 12*60*60*1000, // تحديث كل 12 ساعة كحد أقصى (قابل لحد 24 لو الملف كبير جدًا)
+  importing:false,
+  lastImportTs(){
+    try{
+      if(window.Native && window.Native.epgLastImportTs) return Number(window.Native.epgLastImportTs())||0;
+    }catch(e){}
+    try{ return Number(localStorage.getItem(this.LAST_KEY)||0); }catch(e){ return 0; }
+  },
+  // علامة احتياطية بـlocalStorage (لوضع الاختبار بلا Native، أو كطبقة أمان
+  // إضافية) — بالتشغيل الحقيقي المصدر الأساسي هو window.Native.epgLastImportTs()
+  markImportedLocal(){ try{ localStorage.setItem(this.LAST_KEY, String(Date.now())); }catch(e){} },
+  shouldRefresh(){ return (Date.now()-this.lastImportTs()) > this.REFRESH_MS; },
+  // يُستدعى بعد تسجيل دخول ناجح (loadCatalog) — ما منوقف الواجهة بانتظاره،
+  // الاستيراد نفسه بخيط خلفي منفصل بالكود الأصلي ويرجّع تقدّمه عبر
+  // window.onEpgImportProgress/onEpgImportDone
+  startImportIfNeeded(creds, force){
+    if(!creds) return;
+    if(!force && !this.shouldRefresh()) return;
+    if(window.Native && window.Native.importEpgAsync){
+      this.importing=true;
+      try{ window.Native.importEpgAsync(Xtream.xmltvUrl(creds)); }
+      catch(e){ this.importing=false; }
+    }
+  },
+  // تصحيح يدوي لفارق التوقيت (دقائق) — بعض سيرفرات IPTV بتكتب فارق توقيت
+  // غلط جوا ملف xmltv نفسه؛ نطبّق التصحيح هون عند الاستعلام/العرض فقط
+  // (مش وقت التخزين)، فتغييره لاحقًا ما بيحتاج إعادة استيراد الملف كامل
+  offsetMs(){ return (SettingsStore.load().epgOffsetMinutes||0)*60000; },
+  // البرنامج الحالي/التالي لدفعة قنوات دفعة وحدة (أسرع بكثير من قناة قناة)
+  nowNextBatch(channelIds){
+    const ids=(channelIds||[]).filter(Boolean);
+    const out={};
+    if(!ids.length) return out;
+    const now=Date.now()-this.offsetMs();
+    if(window.Native && window.Native.epgNowNextBatch){
+      try{ return JSON.parse(window.Native.epgNowNextBatch(ids.join(','), now)) || {}; }catch(e){ return out; }
+    }
+    // وضع الاختبار/العرض بدون بيئة أندرويد حقيقية (نفس مبدأ __TEST_CATALOG__)
+    const T=window.__TEST_EPG__; if(!T) return out;
+    ids.forEach(id=>{
+      const progs=(T[id]||[]).slice().sort((a,b)=>a.start-b.start);
+      const cur=progs.find(p=>now>=p.start && now<p.stop);
+      const nxt=progs.find(p=>p.start>=now && p!==cur) || progs.find(p=>p.start>now);
+      if(cur||nxt) out[id]={current:cur||null, next:nxt||null};
+    });
+    return out;
+  },
+  // نافذة زمنية كاملة لشاشة الدليل الشبكي
+  forGrid(channelIds, fromTs, toTs){
+    const ids=(channelIds||[]).filter(Boolean);
+    const out={};
+    if(!ids.length) return out;
+    const off=this.offsetMs();
+    if(window.Native && window.Native.epgForGrid){
+      try{ return JSON.parse(window.Native.epgForGrid(ids.join(','), fromTs-off, toTs-off)) || {}; }catch(e){ return out; }
+    }
+    const T=window.__TEST_EPG__; if(!T) return out;
+    ids.forEach(id=>{ out[id]=(T[id]||[]).filter(p=>p.stop>fromTs-off && p.start<toTs-off); });
+    return out;
+  }
+};
+window.onEpgImportProgress = function(imported){ /* لا داعي لمؤشر مزعج أثناء التحديث بالخلفية */ };
+window.onEpgImportDone = function(total, error){
+  EpgStore.importing=false;
+  if(!error) EpgStore.markImportedLocal();
+  if(error){ /* نحافظ على آخر EPG مخزّن محليًا — ما نكسّر الواجهة */ }
+  else if(screen==='browse' && BROWSE.type==='live') renderBrowseGrid(); // حدّث البرنامج الحالي المعروض لو الشاشة مفتوحة فعليًا
 };
 
 const SPORT_KEYWORDS = /sport|رياض/i;
@@ -1214,6 +1368,7 @@ async function loadCatalog(creds){
     CatalogStore.save({liveCats, vodCats, seriesCats, sportCatIds:sportCats.map(c=>c.category_id)});
     toast('Catalog loaded: '+((liveCats||[]).length)+' live categories ('+sportCats.length+' sport), '+
       ((vodCats||[]).length)+' movie categories, '+((seriesCats||[]).length)+' series categories');
+    EpgStore.startImportIfNeeded(creds); // بالخلفية — ما منوقف الواجهة بانتظاره
     await loadHomePreviewRows(creds, vodCats, seriesCats);
   }catch(err){
     toast('Could not load your catalog: '+(err && err.message ? err.message : 'network error'));
@@ -1365,6 +1520,7 @@ function browseItemToCard(row){
     year:row.year||'—', duration:'—', genre:'', rating:row.rating||'—',
     cast:['—'], desc:'No synopsis available from the provider for this title yet.',
     episodes: kind==='series' ? [] : null,
+    epgChannelId: row.epg_channel_id||'',
     xtream: kind==='live' ? {type:'live', stream_id:row.stream_id}
       : {type:(kind==='movie'?'vod':'series'), stream_id:row.stream_id, series_id:row.stream_id}
   };
@@ -1384,10 +1540,12 @@ function closeBrowse(){
 }
 function setBrowseStatus(msg){ const el=$('browse_status'); if(el) el.textContent=msg||''; }
 function renderBrowseShell(){
+  const guideBtn = BROWSE.type==='live' ? `<div class="browse_guide_btn" id="browse_guide_btn">Guide</div>` : '';
   $('browse').innerHTML = `
     <div class="browse_head">
       <div class="browse_title">${BROWSE.title}</div>
       <div class="browse_search"><input type="text" id="browse_search_input" placeholder="Search…" autocomplete="off"></div>
+      ${guideBtn}
     </div>
     <div class="browse_status" id="browse_status"></div>
     <div class="browse_scroll"><div class="browse_grid" id="browse_grid"></div></div>`;
@@ -1398,6 +1556,7 @@ function renderBrowseShell(){
     const val=e.target.value;
     renderBrowseShell._t=setTimeout(()=>{ BROWSE.search=val; BROWSE.idx=0; loadBrowsePage(true); }, 300);
   });
+  const gb=$('browse_guide_btn'); if(gb) gb.addEventListener('click', openEpgGridFromBrowse);
   focusBrowse();
 }
 
@@ -1455,12 +1614,38 @@ function renderBrowseGrid(){
   grid.innerHTML='';
   BROWSE.items.forEach((it,i)=>{
     const c=document.createElement('div'); c.className='gcard kind-'+(it.kind||'movie'); c.dataset.i=i;
-    c.innerHTML = `<div class="gposter" ${lazyBgAttrs(it)}></div><div class="gname">${it.name}</div>`;
+    const epgHtml = it.kind==='live' ? `<div class="gepg none" data-epg-ch="${it.epgChannelId||''}">—</div><div class="gepgbar"><div class="gepgfill" style="width:0%"></div></div>` : '';
+    c.innerHTML = `<div class="gposter" ${lazyBgAttrs(it)}></div><div class="gname">${it.name}</div>${epgHtml}`;
     c.addEventListener('click', ()=>{ BROWSE.idx=i; BROWSE.zone='grid'; focusBrowse(); openDetail(BROWSE.items[i]); });
     grid.appendChild(c);
   });
   LazyImg.mount(grid);
+  applyEpgToGridCards();
   focusBrowse();
+}
+// يملأ سطر "البرنامج الحالي" + شريط التقدّم لكل بطاقة قناة بالصفحة الحالية
+// فقط (مش كل الكتالوج) — استعلام واحد مُجمّع لكل القنوات المعروضة دفعة وحدة
+function applyEpgToGridCards(){
+  const els = Array.from(document.querySelectorAll('#browse_grid .gepg[data-epg-ch]'));
+  if(!els.length) return;
+  const ids = els.map(e=>e.dataset.epgCh).filter(Boolean);
+  const map = EpgStore.nowNextBatch(ids);
+  const now = Date.now() - EpgStore.offsetMs();
+  els.forEach(el=>{
+    const ch=el.dataset.epgCh; const info=map[ch];
+    const bar = el.nextElementSibling && el.nextElementSibling.querySelector ? el.nextElementSibling.querySelector('.gepgfill') : null;
+    if(!info || !info.current){
+      el.textContent = 'No EPG available'; el.classList.add('none');
+      if(bar) bar.style.width='0%';
+      return;
+    }
+    el.classList.remove('none');
+    el.textContent = info.current.title;
+    if(bar){
+      const pct = Math.max(0, Math.min(100, ((now-info.current.start)/(info.current.stop-info.current.start))*100));
+      bar.style.width = pct.toFixed(0)+'%';
+    }
+  });
 }
 function focusBrowse(){
   clearFoc();
@@ -1503,6 +1688,140 @@ function handleBrowseKey(e,K){
   } else if(K.K_OK){
     const it=BROWSE.items[BROWSE.idx]; if(it) openDetail(it);
   }
+}
+
+/* ============================================================
+   شاشة دليل البرامج الشبكي (Full EPG Grid) — قنوات عموديًا × الوقت أفقيًا،
+   يفتحها زر الريموت المخصص Info/Guide (مُفعّل أصلًا بـMainActivity) أثناء
+   تصفّح قسم Live، أو زر "Guide" بالماوس/اللمس. الضغط على أي برنامج يفتح
+   قناته (نفس مسار "معاينة طبقة العرض" تحت — لسا بدون مشغّل فيديو حقيقي).
+   ============================================================ */
+const EPG_GRID = { channels:[], programs:{}, rowIdx:0, colByRow:{}, winStart:0, winEnd:0, pxPerMin:4 };
+function openEpgGridFromBrowse(){
+  if(BROWSE.type!=='live' || !BROWSE.items.length){ toast('No live channels loaded yet'); return; }
+  openEpgGrid(BROWSE.items.filter(it=>it.kind==='live'));
+}
+function openEpgGrid(channels){
+  screen='epg';
+  pauseHeroRotation();
+  EPG_GRID.channels = channels.slice(0, 40); // حد عملي لعدد الصفوف المعروضة دفعة وحدة بالشاشة
+  EPG_GRID.rowIdx = 0;
+  EPG_GRID.colByRow = {};
+  const now = Date.now();
+  EPG_GRID.winStart = now - 60*60*1000;  // ساعة للخلف
+  EPG_GRID.winEnd = now + 3*60*60*1000;  // 3 ساعات للقدّام
+  const ids = EPG_GRID.channels.map(c=>c.epgChannelId).filter(Boolean);
+  EPG_GRID.programs = EpgStore.forGrid(ids, EPG_GRID.winStart, EPG_GRID.winEnd);
+  $('epg').classList.remove('off');
+  renderEpgGrid();
+}
+function closeEpgGrid(){
+  screen='browse'; $('epg').classList.add('off'); focusBrowse();
+}
+function epgMinutesFromStart(ts){ return (ts-EPG_GRID.winStart)/60000; }
+function renderEpgGrid(){
+  const totalMin = (EPG_GRID.winEnd-EPG_GRID.winStart)/60000;
+  const timelineWidth = Math.max(960, totalMin*EPG_GRID.pxPerMin);
+  const now = Date.now();
+  const rowsHtml = EPG_GRID.channels.map((ch,ri)=>{
+    const progs = (EPG_GRID.programs[ch.epgChannelId]||[]).slice().sort((a,b)=>a.start-b.start);
+    let blocksHtml;
+    if(!progs.length){
+      // حالة عدم توفر EPG لقناة معيّنة — رسالة واضحة، أبدًا فراغ مشوّه
+      blocksHtml = `<div class="epg_empty">No program guide available for this channel</div>`;
+    } else {
+      blocksHtml = progs.map((p,pi)=>{
+        const start=Math.max(p.start, EPG_GRID.winStart), stop=Math.min(p.stop, EPG_GRID.winEnd);
+        const left=epgMinutesFromStart(start)*EPG_GRID.pxPerMin;
+        const width=Math.max(30, (stop-start)/60000*EPG_GRID.pxPerMin);
+        const isNow = now>=p.start && now<p.stop;
+        return `<div class="epg_block${isNow?' live_now':''}" data-pi="${pi}" style="inset-inline-start:${left}px;width:${width}px">${p.title}</div>`;
+      }).join('');
+    }
+    return `<div class="epg_row" data-ri="${ri}">
+      <div class="epg_chan">${ch.name}</div>
+      <div class="epg_timeline" style="width:${timelineWidth}px">${blocksHtml}</div>
+    </div>`;
+  }).join('');
+  $('epg').innerHTML = `
+    <div class="epg_head">Program Guide<div class="epg_sub">${new Date().toLocaleString()}</div></div>
+    <div class="epg_body" id="epg_body">${rowsHtml}</div>`;
+  focusEpgGrid();
+}
+function focusEpgGrid(){
+  clearFoc();
+  const rows=Array.from(document.querySelectorAll('#epg .epg_row'));
+  if(EPG_GRID.rowIdx>=rows.length) EPG_GRID.rowIdx=Math.max(0,rows.length-1);
+  if(EPG_GRID.rowIdx<0) EPG_GRID.rowIdx=0;
+  const row=rows[EPG_GRID.rowIdx]; if(!row) return;
+  row.classList.add('foc');
+  row.scrollIntoView({block:'nearest'});
+  const blocks=Array.from(row.querySelectorAll('.epg_block'));
+  if(blocks.length){
+    const ci=Math.max(0, Math.min(blocks.length-1, EPG_GRID.colByRow[EPG_GRID.rowIdx]||0));
+    blocks[ci].classList.add('foc');
+    blocks[ci].scrollIntoView({block:'nearest', inline:'nearest'});
+  }
+}
+function handleEpgGridKey(e,K){
+  if(isBackKey(e)){ closeEpgGrid(); return; }
+  const rows=EPG_GRID.channels.length;
+  if(K.K_UP){ if(EPG_GRID.rowIdx>0){ EPG_GRID.rowIdx--; focusEpgGrid(); } }
+  else if(K.K_DOWN){ if(EPG_GRID.rowIdx<rows-1){ EPG_GRID.rowIdx++; focusEpgGrid(); } }
+  else if(K.K_LEFT){
+    const ci=EPG_GRID.colByRow[EPG_GRID.rowIdx]||0;
+    if(ci>0){ EPG_GRID.colByRow[EPG_GRID.rowIdx]=ci-1; focusEpgGrid(); }
+  } else if(K.K_RIGHT){
+    const ch=EPG_GRID.channels[EPG_GRID.rowIdx];
+    const progs=(ch && EPG_GRID.programs[ch.epgChannelId])||[];
+    const ci=EPG_GRID.colByRow[EPG_GRID.rowIdx]||0;
+    if(ci<progs.length-1){ EPG_GRID.colByRow[EPG_GRID.rowIdx]=ci+1; focusEpgGrid(); }
+  } else if(K.K_OK){
+    const ch=EPG_GRID.channels[EPG_GRID.rowIdx]; if(!ch) return;
+    closeEpgGrid();
+    openLiveOverlay(ch);
+  }
+}
+
+/* ============================================================
+   معاينة "طبقة العرض أثناء البث" (In-Player EPG Overlay) — البرنامج
+   الحالي + شريط تقدّم + البرنامج التالي، بالضبط زي المطلوب لما يضغط
+   المستخدم يمين/يسار/OK أثناء المشاهدة. بما إنه ما في مشغّل فيديو حقيقي
+   بعد بـORBIT TV (موثّق بكل خطوة سابقة)، هاي الشاشة تفتح فوق خلفية سوداء
+   مع تنويه صريح بدل بث حقيقي — منطق الـEPG نفسه شغّال وجاهز فعليًا
+   للربط بسطح فيديو حقيقي بمجرد ما يُبنى المشغّل، بدون أي إيهام للمستخدم
+   إنه في بث فعلي هلأ. ============================================================ */
+const LIVEOVERLAY = { item:null };
+function openLiveOverlay(item){
+  screen='liveoverlay';
+  pauseHeroRotation();
+  LIVEOVERLAY.item=item;
+  $('liveoverlay').classList.remove('off');
+  renderLiveOverlay();
+}
+function closeLiveOverlay(){
+  screen='home'; $('liveoverlay').classList.add('off'); focusNav();
+}
+function renderLiveOverlay(){
+  const it=LIVEOVERLAY.item; if(!it) return;
+  const map = EpgStore.nowNextBatch([it.epgChannelId]);
+  const info = map[it.epgChannelId];
+  let body;
+  if(!info || !info.current){
+    body = `<div class="lo_empty">No program guide available for this channel</div>`;
+  } else {
+    const now=Date.now()-EpgStore.offsetMs();
+    const pct=Math.max(0, Math.min(100, ((now-info.current.start)/(info.current.stop-info.current.start))*100));
+    body = `<div class="lo_cur">${info.current.title}</div>
+      <div class="lo_bar"><div class="lo_fill" style="width:${pct.toFixed(0)}%"></div></div>
+      ${info.next ? `<div class="lo_next">Next: ${info.next.title}</div>` : ''}`;
+  }
+  $('liveoverlay').innerHTML = `
+    <div class="lo_noplayer">▶ Live playback isn't built yet in this step — this is a working preview of the program-guide overlay that will sit over the real video once the player exists.</div>
+    <div class="lo_card"><div class="lo_chan">${it.name}</div>${body}</div>`;
+}
+function handleLiveOverlayKey(e){
+  if(isBackKey(e)) closeLiveOverlay();
 }
 
 /* ---------------- تجاوز ترجمة WebView لمفاتيح الريموت (من Kotlin) ----------------
@@ -1559,6 +1878,8 @@ window.onNativeBackKey = function(){
     closeBrowse(); return true;
   }
   if(screen==='detail'){ closeDetail(); return true; }
+  if(screen==='epg'){ closeEpgGrid(); return true; }
+  if(screen==='liveoverlay'){ closeLiveOverlay(); return true; }
   if(screen==='settings'){
     if(SET.zone==='pin'){ SET.cat='lock'; SET.zone='content'; SET.contentFoc=0; renderSetContent(); focusSetContent(); return true; }
     if(SET.zone==='content'){ SET.zone='side'; focusSetSide(); return true; }

@@ -44,6 +44,7 @@ object CatalogImport {
                     var year = ""
                     var streamId = 0L
                     var catId = categoryIdForAll
+                    var epgChannelId = ""
                     while (reader.hasNext()) {
                         when (reader.nextName()) {
                             "stream_id", "series_id" -> streamId = readLong(reader)
@@ -53,6 +54,9 @@ object CatalogImport {
                             "year" -> year = readString(reader)
                             "releaseDate", "release_date" -> { val v = readString(reader); if (year.isEmpty() && v.length >= 4) year = v.substring(0, 4) }
                             "category_id" -> { val v = readString(reader); if (v.isNotEmpty()) catId = v }
+                            // epg_channel_id: مفتاح ربط القناة المباشرة بجدول EPG
+                            // (xmltv) — موجود بس بردود get_live_streams
+                            "epg_channel_id" -> epgChannelId = readString(reader)
                             else -> reader.skipValue()
                         }
                     }
@@ -68,6 +72,7 @@ object CatalogImport {
                         cv.put("rating", rating)
                         cv.put("year", year)
                         cv.put("stream_id", streamId)
+                        cv.put("epg_channel_id", epgChannelId)
                         batch.add(cv)
                         imported++
                     }

@@ -68,6 +68,9 @@ class MainActivity : Activity() {
     // وCatalogImport.kt لتفاصيل التخزين المفهرس والاستيراد بخيط خلفي
     private val catalogDb: CatalogDb by lazy { CatalogDb(this) }
 
+    // قاعدة بيانات دليل البرامج (EPG) من xmltv.php — راجع EpgDb.kt وEpgImport.kt
+    private val epgDb: EpgDb by lazy { EpgDb(this) }
+
     private lateinit var web: WebView
 
     // حد أقصى عملي لحجم كاش WebView (صور + طلبات شبكة) على القرص — افتراضي
@@ -253,6 +256,54 @@ class MainActivity : Activity() {
         }
         @JavascriptInterface
         fun clearCatalog(type: String) { try { catalogDb.clearType(type) } catch (e: Exception) { } }
+
+        // ---------------- دليل البرامج (EPG / xmltv.php) ----------------
+        // نفس أسلوب استيراد الكتالوج بالضبط: يرجع فورًا، الاستيراد الفعلي
+        // بخيط خلفي منفصل (EpgImport)، وتقدّم/انتهاء عبر
+        // window.onEpgImportProgress/onEpgImportDone
+        @JavascriptInterface
+        fun importEpgAsync(url: String) {
+            EpgImport.start(epgDb, url, object : EpgImport.Listener {
+                override fun onProgress(imported: Int) {
+                    runOnUiThread {
+                        try {
+                            web.evaluateJavascript(
+                                "(function(){ if(window.onEpgImportProgress) window.onEpgImportProgress(" + imported + "); })();",
+                                null
+                            )
+                        } catch (ignored: Throwable) { }
+                    }
+                }
+                override fun onDone(total: Int, error: String?) {
+                    runOnUiThread {
+                        try {
+                            val errJs = if (error == null) "null" else org.json.JSONObject.quote(error)
+                            // وقت آخر استيراد مش بيانات حسّاسة — يتخزّن عادي بـplain
+                            // (نفس مبدأ بيانات الكتالوج المؤقتة، راجع تعليق plain فوق)
+                            try { plain.edit().putLong("epg_last_import_ts", System.currentTimeMillis()).apply() } catch (ignored: Exception) { }
+                            web.evaluateJavascript(
+                                "(function(){ if(window.onEpgImportDone) window.onEpgImportDone(" + total + "," + errJs + "); })();",
+                                null
+                            )
+                        } catch (ignored: Throwable) { }
+                    }
+                }
+            })
+        }
+        @JavascriptInterface
+        fun epgNowNextBatch(channelIdsCsv: String, nowTs: Long): String {
+            return try { epgDb.nowNextBatch(channelIdsCsv, nowTs).toString() } catch (e: Exception) { "{}" }
+        }
+        @JavascriptInterface
+        fun epgForGrid(channelIdsCsv: String, fromTs: Long, toTs: Long): String {
+            return try { epgDb.forChannelsInRange(channelIdsCsv, fromTs, toTs).toString() } catch (e: Exception) { "{}" }
+        }
+        @JavascriptInterface
+        fun epgLastImportTs(): Long {
+            return try { plain.getLong("epg_last_import_ts", 0L) } catch (e: Exception) { 0L }
+        }
+        @JavascriptInterface
+        fun clearEpg() { try { epgDb.clearAll() } catch (e: Exception) { } }
     }
 
     // قائمة سماح ضيقة ومحددة لأزرار التنقل فقط (D-Pad/OK) — نكتب حدث
