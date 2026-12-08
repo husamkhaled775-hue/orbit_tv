@@ -109,6 +109,33 @@
   .pindots i.on{background:var(--accent)}
 
   .st_result{font-size:15px;color:var(--txt-dim);margin-top:14px}
+
+  /* ---------------- شاشة تفاصيل الفيلم/المسلسل (Cinematic Detail) ---------------- */
+  #detail{position:fixed;inset:0;z-index:220;overflow-y:auto;background:var(--bg)}
+  #detail.off{display:none}
+  #detail .det_bg{position:absolute;top:0;left:0;right:0;height:60vh;background-size:cover;background-position:center}
+  #detail .det_grad{position:absolute;top:0;left:0;right:0;height:60vh;
+    background:linear-gradient(0deg,var(--bg) 0%,rgba(11,12,16,.3) 60%,rgba(11,12,16,.55) 100%)}
+  #detail .det_content{position:relative;z-index:2;padding:30vh 60px 60px}
+  #detail .det_title{font-size:38px;font-weight:800;margin-bottom:12px;text-shadow:0 2px 10px rgba(0,0,0,.6)}
+  #detail .det_meta{display:flex;align-items:center;gap:10px;font-size:14px;color:var(--txt-dim);
+    margin-bottom:14px;flex-wrap:wrap}
+  #detail .det_meta .badge{background:rgba(255,255,255,.12);color:#fff;padding:2px 8px;
+    border-radius:4px;font-size:12px;font-weight:700}
+  #detail .det_desc{font-size:15px;line-height:1.6;color:rgba(255,255,255,.85);max-width:720px;margin-bottom:14px}
+  #detail .det_cast{font-size:13.5px;color:var(--txt-dim);margin-bottom:24px}
+  #detail .det_actions{display:flex;gap:12px;margin-bottom:34px;flex-wrap:wrap}
+  .detbtn{padding:12px 22px;border-radius:24px;background:var(--pill);font-size:14.5px;font-weight:700;
+    color:#fff;cursor:pointer;white-space:nowrap}
+  .detbtn.foc{background:var(--accent);color:#1a0b00}
+  .det_eph{font-size:17px;font-weight:700;margin-bottom:12px}
+  .det_eprow{display:flex;gap:14px;overflow-x:auto;padding-bottom:10px}
+  .epcard{flex-shrink:0;width:168px;cursor:pointer}
+  .epthumb{width:168px;height:94px;border-radius:8px;box-shadow:0 4px 14px rgba(0,0,0,.4)}
+  .epcard.foc .epthumb{outline:2.5px solid var(--accent)}
+  .epname{margin-top:7px;font-size:13px;color:var(--txt-dim)}
+  .epcard.foc .epname{color:#fff}
+  .epdur{font-size:11.5px;color:rgba(255,255,255,.4)}
 </style>
 </head>
 <body>
@@ -162,6 +189,8 @@
     <div id="set_content"></div>
   </div>
 
+  <div id="detail" class="off"></div>
+
   <div id="toast" style="position:fixed;left:50%;bottom:28px;transform:translateX(-50%) translateY(20px);
     background:rgba(20,20,24,.95);color:#fff;padding:10px 18px;border-radius:8px;font-size:14px;
     opacity:0;transition:opacity .2s ease,transform .2s ease;pointer-events:none;z-index:300"></div>
@@ -186,11 +215,17 @@ const GRADIENTS = [
   'linear-gradient(135deg,#ff3d6e,#ff9a3d)', 'linear-gradient(135deg,#2bb673,#1f3fff)',
   'linear-gradient(135deg,#ffb23d,#ff3d3d)', 'linear-gradient(135deg,#8a3dff,#3dd1ff)'
 ];
-function mockItem(i, title){
+const CAST_POOL=['Mia Carter','Leo James','Dana Cole','Omar Reyes','Sara Byrne','Tom Hale'];
+function mockItem(i, title, kind){
+  kind = kind || (i%3===2 ? 'series' : 'movie');
   return {
-    id:'m'+i, name:title, bg:GRADIENTS[i%GRADIENTS.length],
-    year: 2019+(i%6), duration: (90+i*3%40)+' min', genre:['Action','Drama','Sci-Fi','Comedy','Thriller'][i%5],
-    desc:'This is placeholder synopsis text for "'+title+'" — real data will come from the Xtream catalog once that step is built.'
+    id:'m'+i, name:title, bg:GRADIENTS[i%GRADIENTS.length], kind,
+    year: 2019+(i%6), duration: kind==='series' ? '45 min/ep' : (90+i*3%40)+' min',
+    genre:['Action','Drama','Sci-Fi','Comedy','Thriller'][i%5],
+    rating:(6.0+(i%4)*0.7).toFixed(1),
+    cast:[CAST_POOL[i%6], CAST_POOL[(i+1)%6], CAST_POOL[(i+2)%6]],
+    desc:'This is placeholder synopsis text for "'+title+'" — real data will come from the Xtream catalog once that step is built.',
+    episodes: kind==='series' ? Array.from({length:6},(_,e)=>({id:'e'+e, name:'Episode '+(e+1), duration:'42 min'})) : null
   };
 }
 const TITLES = ['Edge of Tomorrow','Silent Horizon','The Long Drive','Crimson Hour','Northbound',
@@ -303,7 +338,7 @@ function activateCurrent(){
     return;
   }
   const row=homeRows[rowIdx]; if(!row) return;
-  toast('Open: '+row.items[itemIdx].name+' — detail screen not built yet');
+  openDetail(row.items[itemIdx]);
 }
 
 document.addEventListener('keydown', function(e){
@@ -324,6 +359,7 @@ document.addEventListener('keydown', function(e){
   const K_UP=e.key==='ArrowUp'||kc===38, K_DOWN=e.key==='ArrowDown'||kc===40;
   const K_OK=e.key==='Enter'||kc===13||kc===23||kc===66;
 
+  if(screen==='detail'){ handleDetailKey(e, {K_LEFT,K_RIGHT,K_UP,K_DOWN,K_OK}); return; }
   if(screen==='settings'){ handleSettingsKey(e, {K_LEFT,K_RIGHT,K_UP,K_DOWN,K_OK}); return; }
 
   if(zone==='nav'){
@@ -363,7 +399,7 @@ const SettingsStore = {
         {id:'series',name:'Series',show:true}, {id:'sports',name:'Sports',show:true}
       ],
       profiles:[{id:'p1',name:'Profile 1'}], activeProfile:'p1',
-      pin:'', pinLockEnabled:false
+      pin:'', pinLockEnabled:false, skipIntro:false
     };
   },
   load(){
@@ -640,6 +676,119 @@ function handleSettingsKey(e, K){
   }
 }
 
+/* ============================================================
+   شاشة تفاصيل الفيلم/المسلسل (Cinematic Detail) — تُفتح من بطاقة بوستر.
+   زر Play/Trailer هون حاليًا toast توضيحي بس، لأنه لسا ما في مشغّل فيديو
+   حقيقي بـORBIT TV (تصريح صريح، مش غياب صدفة). المفضّلة (Favorites)
+   محفوظة فعليًا محليًا. للمسلسلات: صف حلقات حقيقي + زر "الحلقة التالية"
+   (تجريبي: يبدّل رقم الحلقة المحددة فقط، بدون تشغيل حقيقي) وزر Skip Intro
+   (إعداد محفوظ فعليًا بـSettingsStore).
+   ============================================================ */
+const FavStore = {
+  KEY:'orbit_favorites_v1',
+  load(){ try{ return JSON.parse(localStorage.getItem(this.KEY)||'[]'); }catch(e){ return []; } },
+  save(a){ try{ localStorage.setItem(this.KEY, JSON.stringify(a)); }catch(e){} },
+  has(id){ return this.load().includes(id); },
+  toggle(id){ let a=this.load(); a = a.includes(id) ? a.filter(x=>x!==id) : a.concat([id]); this.save(a); }
+};
+
+const DET = { item:null, zone:'actions', actionIdx:0, epIdx:0 };
+
+function detailActions(item){
+  const acts=[{id:'play', label:'▶ Play'}, {id:'trailer', label:'Trailer'}];
+  if(item.kind==='series'){
+    acts.push({id:'next', label:'Next Episode'});
+    acts.push({id:'skip', label:'Skip Intro: '+(SettingsStore.load().skipIntro?'On':'Off')});
+  }
+  acts.push({id:'fav', label:FavStore.has(item.id)?'★ Favorited':'☆ Add to Favorites'});
+  return acts;
+}
+
+function openDetail(item){
+  screen='detail'; DET.item=item; DET.zone='actions'; DET.actionIdx=0; DET.epIdx=0;
+  pauseHeroRotation();
+  $('detail').classList.remove('off');
+  renderDetail();
+}
+function closeDetail(){
+  screen='home'; $('detail').classList.add('off'); DET.item=null;
+  focusRowItem();
+}
+function renderDetail(){
+  const it=DET.item; if(!it) return;
+  const acts=detailActions(it);
+  let epsHtml='';
+  if(it.kind==='series'){
+    epsHtml = `<div class="det_eph">Episodes</div><div class="det_eprow" id="det_eprow">` +
+      it.episodes.map((e,i)=>`<div class="epcard" data-i="${i}">
+        <div class="epthumb" style="background:${it.bg}"></div>
+        <div class="epname">${e.name}${i===DET.epIdx?' ✓':''}</div>
+        <div class="epdur">${e.duration}</div></div>`).join('') +
+      `</div>`;
+  }
+  $('detail').innerHTML = `
+    <div class="det_bg" style="background:${it.bg}"></div>
+    <div class="det_grad"></div>
+    <div class="det_content">
+      <div class="det_title">${it.name}</div>
+      <div class="det_meta"><span class="badge">★ ${it.rating}</span><span class="badge">${it.year}</span>
+        <span>${it.duration}</span><span>•</span><span>${it.genre}</span></div>
+      <div class="det_desc">${it.desc}</div>
+      <div class="det_cast">Cast: ${it.cast.join(', ')}</div>
+      <div class="det_actions" id="det_actions">${acts.map((a,i)=>
+        `<div class="detbtn" data-i="${i}" data-id="${a.id}">${a.label}</div>`).join('')}</div>
+      ${epsHtml}
+    </div>`;
+  focusDetail();
+}
+function focusDetail(){
+  clearFoc();
+  if(DET.zone==='actions'){
+    const els=Array.from(document.querySelectorAll('#det_actions .detbtn'));
+    const el=els[DET.actionIdx]; if(el) el.classList.add('foc');
+  } else if(DET.zone==='eps'){
+    const els=Array.from(document.querySelectorAll('#det_eprow .epcard'));
+    const el=els[DET.epIdx]; if(el){ el.classList.add('foc'); el.scrollIntoView({inline:'nearest',block:'nearest',behavior:'smooth'}); }
+  }
+}
+function detailActivate(){
+  const it=DET.item; if(!it) return;
+  if(DET.zone==='actions'){
+    const acts=detailActions(it); const a=acts[DET.actionIdx]; if(!a) return;
+    if(a.id==='play') toast('Play — video player not built yet in this step');
+    else if(a.id==='trailer') toast('Trailer — playback not built yet in this step');
+    else if(a.id==='next'){
+      DET.epIdx=Math.min(it.episodes.length-1, DET.epIdx+1);
+      toast('Switched to '+it.episodes[DET.epIdx].name+' (demo only — no real playback yet)');
+      renderDetail();
+    } else if(a.id==='skip'){
+      const s=SettingsStore.load(); SettingsStore.set({skipIntro:!s.skipIntro}); renderDetail();
+    } else if(a.id==='fav'){ FavStore.toggle(it.id); renderDetail(); }
+  } else if(DET.zone==='eps'){
+    const ep=it.episodes[DET.epIdx];
+    toast('Play '+ep.name+' — video player not built yet in this step');
+  }
+}
+function handleDetailKey(e,K){
+  const it=DET.item; if(!it) return;
+  if(isBackKey(e)){ closeDetail(); return; }
+  const acts=detailActions(it);
+  if(DET.zone==='actions'){
+    if(K.K_LEFT){ DET.actionIdx=Math.max(0,DET.actionIdx-1); focusDetail(); }
+    else if(K.K_RIGHT){ DET.actionIdx=Math.min(acts.length-1,DET.actionIdx+1); focusDetail(); }
+    else if(K.K_DOWN && it.kind==='series'){ DET.zone='eps'; focusDetail(); }
+    else if(K.K_OK){ detailActivate(); }
+    return;
+  }
+  if(DET.zone==='eps'){
+    if(K.K_UP){ DET.zone='actions'; focusDetail(); }
+    else if(K.K_LEFT){ DET.epIdx=Math.max(0,DET.epIdx-1); focusDetail(); }
+    else if(K.K_RIGHT){ DET.epIdx=Math.min(it.episodes.length-1,DET.epIdx+1); focusDetail(); }
+    else if(K.K_OK){ detailActivate(); }
+    return;
+  }
+}
+
 /* ---------------- تجاوز ترجمة WebView لمفاتيح الريموت (من Kotlin) ----------------
    نفس الآلية المثبتة بمشاريع سابقة، مكتوبة من جديد: نبني KeyboardEvent بأنفسنا
    من كود أندرويد الخام ونبعته لـdocument مباشرة، متجاوزين ترجمة WebView
@@ -666,6 +815,7 @@ focusNav();
 startHeroRotation();
 
 window.onNativeBackKey = function(){
+  if(screen==='detail'){ closeDetail(); return true; }
   if(screen==='settings'){
     if(SET.zone==='pin'){ SET.cat='lock'; SET.zone='content'; SET.contentFoc=0; renderSetContent(); focusSetContent(); return true; }
     if(SET.zone==='content'){ SET.zone='side'; focusSetSide(); return true; }
