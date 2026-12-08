@@ -280,6 +280,11 @@
   .pl_bar{height:5px;border-radius:3px;background:rgba(255,255,255,.15);overflow:hidden;margin-bottom:10px}
   .pl_bar .pl_fill{height:100%;background:var(--accent)}
   .pl_time{font-size:13px;color:var(--txt-dim)}
+  /* سطر تشخيص تقني صغير (نوع الـSurface، أبعاد الفيديو الحقيقية بعد فك
+     التشفير، الكودك) — يضل ظاهر دايمًا وقت التشغيل مهما كانت حالة الصورة
+     (حتى لو الشاشة سودا تمامًا)، عشان أي تقرير/سكرين شوت جاي من المستخدم
+     يعطينا حقائق دقيقة بدل ما نخمّن من فيديو مسجّل بكاميرا هاتف فقط */
+  .pl_diag{font-size:11px;color:rgba(255,255,255,.55);font-family:monospace;margin-top:6px;word-break:break-all}
   .pl_live_badge{display:inline-block;color:#ff3d3d;font-weight:800;font-size:13px;letter-spacing:1px}
   /* وضع "ملء الشاشة" الفعلي وقت التشغيل: نخفي كل شي تاني بالصفحة (شريط
      التنقل الرئيسي/البانر/الصفوف، أو أي شاشة .off-toggle تانية كانت ظاهرة
@@ -2107,7 +2112,7 @@ function exitFullscreenPlayback(){
    الحالي + شريط تقدّم + البرنامج التالي، تقعد كطبقة شفافة فوق فيديو
    حقيقي يشتغل بالخلفية (PlayerView جوا MainActivity.kt، تحت WebView).
    ============================================================ */
-const LIVEOVERLAY = { item:null, fromScreen:'home', state:'idle', errorMsg:null, bufferTimer:null };
+const LIVEOVERLAY = { item:null, fromScreen:'home', state:'idle', errorMsg:null, bufferTimer:null, diag:null };
 // لو ضل الرابط "Buffering" أكتر من هيك بدون أي رد من المشغل (لا نجاح ولا
 // onPlayerError) — يعني الطلب "علّق" بالشبكة بدل ما يفشل بوضوح — نعتبرها
 // حالة خطأ ونعرض رسالة واضحة، بدل ما يضل الشريط معلّق 0:00/0:00 للأبد
@@ -2133,7 +2138,7 @@ function openLiveOverlay(item){
   LIVEOVERLAY.fromScreen = screen;
   LIVEOVERLAY.item=item;
   LIVEOVERLAY.state='buffering';
-  LIVEOVERLAY.errorMsg=null;
+  LIVEOVERLAY.errorMsg=null; LIVEOVERLAY.diag=null;
   enterFullscreenPlayback();
   screen='liveoverlay';
   pauseHeroRotation();
@@ -2179,7 +2184,8 @@ function renderLiveOverlay(){
   else if(LIVEOVERLAY.state==='error') badge=`<div class="lo_noplayer">⚠ ${LIVEOVERLAY.errorMsg||'Playback error — check the connection/subscription'}</div>`;
   else if(LIVEOVERLAY.state==='nopreview') badge=`<div class="lo_noplayer">Preview mode — native player bridge not available here</div>`;
   $('liveoverlay').innerHTML = `${badge}
-    <div class="lo_card"><div class="lo_chan">${it.name}</div>${body}</div>`;
+    <div class="lo_card"><div class="lo_chan">${it.name}</div>${body}</div>
+    ${LIVEOVERLAY.diag?`<div class="pl_diag">${LIVEOVERLAY.diag}</div>`:''}`;
 }
 function handleLiveOverlayKey(e){
   if(isBackKey(e)) closeLiveOverlay();
@@ -2189,14 +2195,14 @@ function handleLiveOverlayKey(e){
    شاشة تشغيل الأفلام/المسلسلات (VOD Player) — نفس مبدأ #liveoverlay
    تمامًا، بس مع شريط تقدّم زمني حقيقي وتحكم Seek (مو بث مباشر)
    ============================================================ */
-const PLAYER = { item:null, fromScreen:'home', state:'idle', errorMsg:null, posMs:0, durMs:0, bufferTimer:null };
+const PLAYER = { item:null, fromScreen:'home', state:'idle', errorMsg:null, posMs:0, durMs:0, bufferTimer:null, diag:null };
 function openPlayer(item){
   const creds=CredsStore.load();
   const url=buildStreamUrl(creds, item.xtream);
   if(!url){ toast('Log in first'); return; }
   if(tryLaunchExternalPlayer(url)) return;
   PLAYER.item=item; PLAYER.fromScreen=screen; PLAYER.state='buffering';
-  PLAYER.errorMsg=null; PLAYER.posMs=0; PLAYER.durMs=0;
+  PLAYER.errorMsg=null; PLAYER.posMs=0; PLAYER.durMs=0; PLAYER.diag=null;
   enterFullscreenPlayback();
   screen='player';
   pauseHeroRotation();
@@ -2236,6 +2242,7 @@ function renderPlayer(){
     <div class="pl_bottom">
       <div class="pl_bar"><div class="pl_fill" style="width:${pct.toFixed(1)}%"></div></div>
       <div class="pl_time">${fmtPlayerTime(PLAYER.posMs)} / ${fmtPlayerTime(PLAYER.durMs)}</div>
+      ${PLAYER.diag?`<div class="pl_diag">${PLAYER.diag}</div>`:''}
     </div>`;
 }
 function handlePlayerKey(e, K){
@@ -2252,15 +2259,20 @@ function handlePlayerKey(e, K){
 // يُنادى من Kotlin (MainActivity.notifyPlayerState) بعد كل تغيّر حالة فعلي
 // بالمشغّل — نفس أسلوب window.onCatalogImportDone/onEpgImportDone الموجود
 // أصلًا، منطق موحّد عبر كل التطبيق لتواصل Kotlin->JS
-window.onPlayerState = function(state, errorMsg, posMs, durMs){
-  // أي رد فعلي من المشغل (غير 'buffering') يلغي مؤقّت الانتظار — الرابط
-  // استجاب (حتى لو بخطأ)، فما في داعي لرسالة "تأخر الاتصال" الاحتياطية
+window.onPlayerState = function(state, errorMsg, posMs, durMs, diag){
+  // state===null معناها "تحديث تشخيصي بس" (مثلًا onVideoSizeChanged بـ
+  // MainActivity.kt) — بدون تغيير حالة العرض الحالية (buffering/playing/...)
   if(screen==='liveoverlay'){
-    if(state!=='buffering') clearBufferTimeout(LIVEOVERLAY);
-    LIVEOVERLAY.state=state; LIVEOVERLAY.errorMsg=errorMsg; renderLiveOverlay();
+    if(state && state!=='buffering') clearBufferTimeout(LIVEOVERLAY);
+    if(state) { LIVEOVERLAY.state=state; LIVEOVERLAY.errorMsg=errorMsg; }
+    if(diag!=null) LIVEOVERLAY.diag=diag;
+    renderLiveOverlay();
   } else if(screen==='player'){
-    if(state!=='buffering') clearBufferTimeout(PLAYER);
-    PLAYER.state=state; PLAYER.errorMsg=errorMsg; PLAYER.posMs=posMs||0; PLAYER.durMs=durMs||0; renderPlayer();
+    if(state && state!=='buffering') clearBufferTimeout(PLAYER);
+    if(state) { PLAYER.state=state; PLAYER.errorMsg=errorMsg; }
+    PLAYER.posMs=posMs||0; PLAYER.durMs=durMs||0;
+    if(diag!=null) PLAYER.diag=diag;
+    renderPlayer();
   }
 };
 

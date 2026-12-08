@@ -6,7 +6,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.graphics.Color
-import android.graphics.PixelFormat
 import android.net.Uri
 import android.os.Bundle
 import android.view.Gravity
@@ -172,20 +171,51 @@ class MainActivity : Activity() {
                 stopPosTicker()
                 notifyPlayerState("error", error.message ?: "Playback error")
             }
+            // تشخيص حقيقي ضروري: بعد عدة محاولات إصلاح "فشلت" على جهاز المستخدم
+            // الحقيقي (وتجربة PixelFormat.TRANSLUCENT اللي زادت الوضع سوء بدل
+            // ما تصلحه)، صار واضح إنه التخمين الأعمى مكلف جدًا (كل جولة تحتاج
+            // بناء + نسخة + تجربة على جهاز حقيقي ما عندي وصول مباشر له). هاد
+            // الحدث يخبرنا بالضبط: هل الفيديو أصلًا انفك تشفيره لأبعاد حقيقية
+            // (يعني المشكلة بالعرض/التركيب فقط) أو لا (يعني المشكلة بفك
+            // التشفير/اختيار المسار نفسه) — نعرض هاد كنص تشخيصي صغير دائم
+            // الظهور بشاشة التشغيل (راجع renderDiagLine بـindex.html) حتى لو
+            // الفيديو نفسه أسود تمامًا، عشان أي تجربة جاية تعطينا حقائق مش تخمين.
+            override fun onVideoSizeChanged(videoSize: androidx.media3.common.VideoSize) {
+                notifyPlayerState(null, null)
+            }
         })
         exo = p
         return p
     }
 
-    private fun notifyPlayerState(state: String, errorMsg: String?) {
+    private fun buildDiagString(): String {
+        return try {
+            val p = exo
+            val surfaceClass = playerView.videoSurfaceView?.javaClass?.simpleName ?: "none"
+            val vs = p?.videoSize
+            val vw = vs?.width ?: 0
+            val vh = vs?.height ?: 0
+            val vcodec = p?.videoFormat?.sampleMimeType ?: "-"
+            val acodec = p?.audioFormat?.sampleMimeType ?: "-"
+            val pw = p?.playWhenReady ?: false
+            "surface=$surfaceClass video=${vw}x${vh} vcodec=$vcodec acodec=$acodec playWhenReady=$pw"
+        } catch (e: Exception) { "diag error: " + (e.message ?: "") }
+    }
+
+    // state=null معناها "حدّث التشخيص بس، بدون تغيير حالة التشغيل المعروضة
+    // بالواجهة" (مستخدم من onVideoSizeChanged اللي ممكن يتصل بأي وقت بدون
+    // تغيّر حقيقي بـstate التشغيل نفسه)
+    private fun notifyPlayerState(state: String?, errorMsg: String?) {
         runOnUiThread {
             try {
+                val stateJs = if (state == null) "null" else org.json.JSONObject.quote(state)
                 val errJs = if (errorMsg == null) "null" else org.json.JSONObject.quote(errorMsg)
                 val posMs = exo?.currentPosition ?: 0L
                 val durMs = exo?.duration?.takeIf { it > 0 } ?: 0L
+                val diag = buildDiagString()
                 web.evaluateJavascript(
                     "(function(){ if(window.onPlayerState) window.onPlayerState(" +
-                        org.json.JSONObject.quote(state) + "," + errJs + "," + posMs + "," + durMs + "); })();",
+                        stateJs + "," + errJs + "," + posMs + "," + durMs + "," + org.json.JSONObject.quote(diag) + "); })();",
                     null
                 )
             } catch (ignored: Throwable) { }
@@ -218,15 +248,15 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        // حرج: بدون هاد السطر، نافذة النشاط (Window) نفسها بتضل تستخدم تهيئة
-        // بكسل غير شفافة (opaque) افتراضيًا على مستوى النظام — يعني حتى لو
-        // WebView.setBackgroundColor(TRANSPARENT) و<body> نفسه صاروا شفافين
-        // (CSS)، الـcompositing الحقيقي بين طبقة WebView وطبقة PlayerView
-        // تحتها (Surface/TextureView منفصل) ما بيصير صح على مستوى النافذة
-        // إلا إذا صرّحنا للنظام إنه النافذة نفسها تدعم قناة شفافية (alpha)
-        // فعليًا. هاد قيد أندرويد حقيقي موثّق (مش اختيار تصميم) بالذات
-        // بمعمارية "WebView شفاف فوق فيديو أصلي بنفس النافذة" متل عندنا.
-        window.setFormat(PixelFormat.TRANSLUCENT)
+        // تم تجربة window.setFormat(PixelFormat.TRANSLUCENT) هون (نظريًا
+        // الحل القياسي لتركيب شفافية بمستوى النافذة)، بس على جهاز المستخدم
+        // الحقيقي سبّبت تراجع كامل: فقدان الصوت *كمان* (كان شغال قبلها)، مش
+        // بس الصورة. يعني على هالفئة من أجهزة TV Box، فرض PixelFormat
+        // TRANSLUCENT على كامل نافذة النشاط بيكسر مسار تركيب الفيديو/الصوت
+        // تمامًا بدل ما يصلحه (غالبًا الجهاز ما بيقدر يخصص "طبقة عرض" (overlay
+        // plane) صحيحة لما تصير النافذة كلها شفافة). تراجعنا عنها عمدًا —
+        // راجع تعليقات enterFullscreenPlayback/body.player-active بـindex.html
+        // للإصلاح الفعلي (الشفافية عبر CSS فقط، بدون لمس تهيئة النافذة).
 
         web = WebView(this)
         web.isFocusable = true
