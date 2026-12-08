@@ -2014,12 +2014,32 @@ function fmtPlayerTime(ms){
   return (h>0?h+':':'')+(h>0?String(m).padStart(2,'0'):String(m))+':'+String(ss).padStart(2,'0');
 }
 
+// #liveoverlay و#player خلفيتهن شفافة عمدًا حتى الفيديو الأصلي (PlayerView
+// تحت WebView) يبين من تحتهن — بس هاد لحاله مش كفاية: شاشة #detail و#browse
+// (اللي الـPlay انضغط منها) عندهن خلفية سوليدة (var(--bg)) وبتضلوا ظاهرين
+// جوا نفس WebView لو ما انحجبوا صراحة بـ.off، وبيغطّوا الفيديو بالكامل حتى
+// لو الطبقة الشفافة فوقهن (نفس ترتيب z-index الداخلي لصفحة الويب، مش علاقة
+// بترتيب PlayerView/WebView الأصلي). فلازم نحجب شاشة المصدر صراحة وقت
+// التشغيل، ونرجّعها لما نسكّر — هاد بالضبط كان سبب "ما في شي عالإطلاق":
+// الفيديو كان شغّال فعليًا بالخلفية، بس شاشة التفاصيل السوليدة كانت
+// قاعدة فوقه جوا نفس WebView وتغطّيه بالكامل.
+function hideUnderlyingScreenFor(overlayState){
+  let id=null;
+  if(screen==='detail') id='detail';
+  else if(screen==='browse') id='browse';
+  if(id){ $(id).classList.add('off'); overlayState.hiddenScreenId=id; }
+  else overlayState.hiddenScreenId=null;
+}
+function restoreUnderlyingScreen(overlayState){
+  if(overlayState.hiddenScreenId){ $(overlayState.hiddenScreenId).classList.remove('off'); overlayState.hiddenScreenId=null; }
+}
+
 /* ============================================================
    طبقة العرض أثناء البث المباشر (In-Player EPG Overlay) — البرنامج
    الحالي + شريط تقدّم + البرنامج التالي، تقعد كطبقة شفافة فوق فيديو
    حقيقي يشتغل بالخلفية (PlayerView جوا MainActivity.kt، تحت WebView).
    ============================================================ */
-const LIVEOVERLAY = { item:null, fromScreen:'home', state:'idle', errorMsg:null };
+const LIVEOVERLAY = { item:null, fromScreen:'home', state:'idle', errorMsg:null, hiddenScreenId:null };
 function openLiveOverlay(item){
   // نفس مبدأ DET.fromScreen: المعاينة ممكن تُفتح من شاشة التفاصيل (زر Play)
   // أو من دليل البرامج الشبكي (يرجع لـ'browse' أصلًا قبل ما يفتحها) — نرجع
@@ -2028,6 +2048,7 @@ function openLiveOverlay(item){
   LIVEOVERLAY.item=item;
   LIVEOVERLAY.state='buffering';
   LIVEOVERLAY.errorMsg=null;
+  hideUnderlyingScreenFor(LIVEOVERLAY);
   screen='liveoverlay';
   pauseHeroRotation();
   $('liveoverlay').classList.remove('off');
@@ -2043,6 +2064,7 @@ function openLiveOverlay(item){
 function closeLiveOverlay(){
   try{ if(window.Native && window.Native.stopPlayback) window.Native.stopPlayback(); }catch(e){}
   $('liveoverlay').classList.add('off');
+  restoreUnderlyingScreen(LIVEOVERLAY);
   if(LIVEOVERLAY.fromScreen==='detail' && DET.item){ screen='detail'; focusDetail(); return; }
   if(LIVEOVERLAY.fromScreen==='browse'){ screen='browse'; focusBrowse(); return; }
   screen='home'; focusNav();
@@ -2076,13 +2098,14 @@ function handleLiveOverlayKey(e){
    شاشة تشغيل الأفلام/المسلسلات (VOD Player) — نفس مبدأ #liveoverlay
    تمامًا، بس مع شريط تقدّم زمني حقيقي وتحكم Seek (مو بث مباشر)
    ============================================================ */
-const PLAYER = { item:null, fromScreen:'home', state:'idle', errorMsg:null, posMs:0, durMs:0 };
+const PLAYER = { item:null, fromScreen:'home', state:'idle', errorMsg:null, posMs:0, durMs:0, hiddenScreenId:null };
 function openPlayer(item){
   const creds=CredsStore.load();
   const url=buildStreamUrl(creds, item.xtream);
   if(!url){ toast('Log in first'); return; }
   PLAYER.item=item; PLAYER.fromScreen=screen; PLAYER.state='buffering';
   PLAYER.errorMsg=null; PLAYER.posMs=0; PLAYER.durMs=0;
+  hideUnderlyingScreenFor(PLAYER);
   screen='player';
   pauseHeroRotation();
   $('player').classList.remove('off');
@@ -2095,6 +2118,7 @@ function openPlayer(item){
 function closePlayer(){
   try{ if(window.Native && window.Native.stopPlayback) window.Native.stopPlayback(); }catch(e){}
   $('player').classList.add('off');
+  restoreUnderlyingScreen(PLAYER);
   if(PLAYER.fromScreen==='detail' && DET.item){ screen='detail'; focusDetail(); return; }
   if(PLAYER.fromScreen==='browse'){ screen='browse'; focusBrowse(); return; }
   screen='home'; focusNav();
