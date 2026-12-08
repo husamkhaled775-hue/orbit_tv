@@ -64,6 +64,10 @@ class MainActivity : Activity() {
         try { plain.edit().remove(k).apply() } catch (e: Exception) { }
     }
 
+    // قاعدة بيانات الكتالوج الضخم (قنوات/أفلام/مسلسلات) — راجع CatalogDb.kt
+    // وCatalogImport.kt لتفاصيل التخزين المفهرس والاستيراد بخيط خلفي
+    private val catalogDb: CatalogDb by lazy { CatalogDb(this) }
+
     private lateinit var web: WebView
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -176,6 +180,56 @@ class MainActivity : Activity() {
                 } catch (ignored: Throwable) { }
             }
         }
+
+        // ---------------- كتالوج ضخم (حتى 300 ألف عنصر): استيراد بخيط خلفي +
+        // تخزين مفهرس بـSQLite + قراءة صفحات صغيرة فقط عند الطلب ----------------
+        // استيراد كتالوج نوع معيّن (live/vod/series) من رابط player_api.php —
+        // يرجع فورًا (العمل الفعلي بخيط خلفي منفصل بـCatalogImport)، وبيبعث
+        // تقدّم/انتهاء لصفحة الويب عبر window.onCatalogImportProgress/Done
+        @JavascriptInterface
+        fun importCatalogAsync(type: String, url: String, categoryIdForAll: String) {
+            CatalogImport.start(catalogDb, type, url, categoryIdForAll, object : CatalogImport.Listener {
+                override fun onProgress(type: String, imported: Int) {
+                    runOnUiThread {
+                        try {
+                            web.evaluateJavascript(
+                                "(function(){ if(window.onCatalogImportProgress) window.onCatalogImportProgress('" + type + "'," + imported + "); })();",
+                                null
+                            )
+                        } catch (ignored: Throwable) { }
+                    }
+                }
+                override fun onDone(type: String, total: Int, error: String?) {
+                    runOnUiThread {
+                        try {
+                            val errJs = if (error == null) "null" else org.json.JSONObject.quote(error)
+                            web.evaluateJavascript(
+                                "(function(){ if(window.onCatalogImportDone) window.onCatalogImportDone('" + type + "'," + total + "," + errJs + "); })();",
+                                null
+                            )
+                        } catch (ignored: Throwable) { }
+                    }
+                }
+            })
+        }
+        @JavascriptInterface
+        fun queryCatalog(type: String, categoryIdsCsv: String, search: String, offset: Int, limit: Int): String {
+            return try {
+                val catArg: String? = if (categoryIdsCsv.isEmpty()) null else categoryIdsCsv
+                val searchArg: String? = if (search.isEmpty()) null else search
+                catalogDb.query(type, catArg, searchArg, offset, limit).toString()
+            } catch (e: Exception) { "[]" }
+        }
+        @JavascriptInterface
+        fun catalogCount(type: String, categoryIdsCsv: String, search: String): Long {
+            return try {
+                val catArg: String? = if (categoryIdsCsv.isEmpty()) null else categoryIdsCsv
+                val searchArg: String? = if (search.isEmpty()) null else search
+                catalogDb.count(type, catArg, searchArg)
+            } catch (e: Exception) { 0L }
+        }
+        @JavascriptInterface
+        fun clearCatalog(type: String) { try { catalogDb.clearType(type) } catch (e: Exception) { } }
     }
 
     // قائمة سماح ضيقة ومحددة لأزرار التنقل فقط (D-Pad/OK) — نكتب حدث

@@ -1,0 +1,119 @@
+package com.orbittv.app
+
+import android.content.ContentValues
+import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteOpenHelper
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * قاعدة بيانات SQLite محلية لتخزين كتالوج Xtream الكامل (قنوات مباشرة/أفلام/
+ * مسلسلات) — ضرورة حقيقية لاشتراكات ضخمة (تصل لـ300 ألف عنصر): إبقاء هاد الكم
+ * بالذاكرة (مصفوفة جافاسكربت أو حتى List كوتلن واحدة كاملة) يسبب بطء أو إغلاق
+ * مفاجئ خصوصًا على أجهزة برام منخفض (1-2GB). هون نخزّن ونفهرس على القرص
+ * (SQLite — نفس المحرك يلي Room مبني فوقه، بس بدون طبقة Room/معالج annotation
+ * الإضافية، لتقليل مخاطر فشل بناء لا نقدر نشخّصه محليًا بهالبيئة)، ونرجّع صفحات
+ * صغيرة فقط عند الطلب (queryPage أسفل)، وما يبنى أي عنصر واجهة (DOM بجافاسكربت)
+ * إلا للصفحة المطلوبة فعليًا — راجع CatalogImport.kt للاستيراد الفعلي
+ * (Streaming Parser على خيط خلفي يكتب دفعات مباشرة هون بدون تحميل كل الكتالوج
+ * بالذاكرة دفعة وحدة).
+ */
+class CatalogDb(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "orbit_catalog.db", null, 1) {
+
+    override fun onCreate(db: SQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE items (" +
+                "uid TEXT PRIMARY KEY, " +
+                "type TEXT NOT NULL, " +
+                "category_id TEXT NOT NULL DEFAULT '', " +
+                "name TEXT NOT NULL, " +
+                "name_lower TEXT NOT NULL, " +
+                "icon TEXT NOT NULL DEFAULT '', " +
+                "rating TEXT NOT NULL DEFAULT '', " +
+                "year TEXT NOT NULL DEFAULT '', " +
+                "stream_id INTEGER NOT NULL DEFAULT 0" +
+                ")"
+        )
+        db.execSQL("CREATE INDEX idx_type_cat ON items(type, category_id)")
+        db.execSQL("CREATE INDEX idx_name_lower ON items(name_lower)")
+    }
+
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        db.execSQL("DROP TABLE IF EXISTS items")
+        onCreate(db)
+    }
+
+    fun clearType(type: String) {
+        try { writableDatabase.delete("items", "type=?", arrayOf(type)) } catch (ignored: Exception) { }
+    }
+
+    // تُستدعى من CatalogImport على دفعات (مش كل الكتالوج دفعة وحدة) جوا معاملة
+    // واحدة لكل دفعة — أسرع بكثير من إدخال سطر سطر، وآمنة لو انقطع الاستيراد
+    fun insertBatch(rows: List<ContentValues>) {
+        if (rows.isEmpty()) return
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            for (cv in rows) db.insertWithOnConflict("items", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+            db.setTransactionSuccessful()
+        } finally {
+            try { db.endTransaction() } catch (ignored: Exception) { }
+        }
+    }
+
+    fun count(type: String, categoryIdsCsv: String?, search: String? = null): Long {
+        return try {
+            val (where, args) = whereFor(type, categoryIdsCsv, search)
+            readableDatabase.rawQuery("SELECT COUNT(*) FROM items WHERE $where", args).use { c ->
+                if (c.moveToFirst()) c.getLong(0) else 0L
+            }
+        } catch (e: Exception) { 0L }
+    }
+
+    private fun whereFor(type: String, categoryIdsCsv: String?, search: String?): Pair<String, Array<String>> {
+        val where = StringBuilder("type=?")
+        val args = mutableListOf(type)
+        if (!categoryIdsCsv.isNullOrEmpty()) {
+            val ids = categoryIdsCsv.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+            if (ids.isNotEmpty()) {
+                where.append(" AND category_id IN (")
+                where.append(ids.joinToString(",") { "?" })
+                where.append(")")
+                args.addAll(ids)
+            }
+        }
+        if (!search.isNullOrEmpty()) {
+            where.append(" AND name_lower LIKE ?")
+            args.add("%" + search.lowercase() + "%")
+        }
+        return Pair(where.toString(), args.toTypedArray())
+    }
+
+    fun query(type: String, categoryIdsCsv: String?, search: String?, offset: Int, limit: Int): JSONArray {
+        val out = JSONArray()
+        try {
+            val (where, args) = whereFor(type, categoryIdsCsv, search)
+            val fullArgs = (args.toList() + listOf(limit.toString(), offset.toString())).toTypedArray()
+            readableDatabase.rawQuery(
+                "SELECT uid,type,category_id,name,icon,rating,year,stream_id FROM items " +
+                    "WHERE $where ORDER BY name_lower LIMIT ? OFFSET ?",
+                fullArgs
+            ).use { c ->
+                while (c.moveToNext()) {
+                    val o = JSONObject()
+                    o.put("uid", c.getString(0) ?: "")
+                    o.put("type", c.getString(1) ?: "")
+                    o.put("category_id", c.getString(2) ?: "")
+                    o.put("name", c.getString(3) ?: "")
+                    o.put("icon", c.getString(4) ?: "")
+                    o.put("rating", c.getString(5) ?: "")
+                    o.put("year", c.getString(6) ?: "")
+                    o.put("stream_id", c.getLong(7))
+                    out.put(o)
+                }
+            }
+        } catch (e: Exception) { }
+        return out
+    }
+}
