@@ -679,6 +679,7 @@ const SettingsStore = {
     return {
       decoder:'hw', bufferSec:10, quality:'auto',
       subSize:100, subColor:'#ffffff', subDelayMs:0,
+      externalPlayer:'default', liveStreamFormat:'ts',
       sections:[
         {id:'live',name:'Live',show:true}, {id:'movies',name:'Movies',show:true},
         {id:'series',name:'Series',show:true}, {id:'sports',name:'Sports',show:true}
@@ -779,9 +780,28 @@ function toggleHtml(on){ return `<div class="toggle${on?' on':''}"><i></i></div>
 /* ---------------- Player Settings ---------------- */
 const QUALITIES=['auto','4k','fhd','hd'];
 const QUALITY_LABEL={auto:'Auto', '4k':'4K', fhd:'Full HD', hd:'HD'};
+// مشغّل خارجي (External Player) — طلب صريح من المستخدم بعد مشاكل متكررة
+// بالمشغّل الداخلي على جهازه الحقيقي: بدل التشغيل جوا التطبيق (ExoPlayer)،
+// نسلّم الرابط لتطبيق فيديو خارجي مثبّت ومجرّب (VLC/MX Player) عبر Intent
+// — نفس الأسلوب المعتمد بمعظم تطبيقات Xtream التجارية. راجع
+// MainActivity.Bridge.openExternalPlayer للتنفيذ الفعلي.
+const EXTERNAL_PLAYERS=['default','vlc','mx'];
+const EXTERNAL_PLAYER_LABEL={default:'Default (Built-in)', vlc:'VLC Player', mx:'MX Player'};
+const LIVE_STREAM_FORMATS=['ts','hls'];
+const LIVE_STREAM_FORMAT_LABEL={ts:'MPEG-TS', hls:'HLS (m3u8)'};
 function renderPlayerSettings(){
   const s = SettingsStore.load();
   const wrap=$('set_content'); wrap.innerHTML='<h2>Player Settings</h2>';
+  wrap.appendChild(srow('External player', 'Hand playback to an installed app instead of the built-in player',
+    EXTERNAL_PLAYER_LABEL[s.externalPlayer||'default'],
+    ()=>{ const arr=EXTERNAL_PLAYERS; const i=(arr.indexOf(s.externalPlayer||'default')+1)%arr.length; SettingsStore.set({externalPlayer:arr[i]}); renderSetContent(); focusSetContent(); },
+    (dir)=>{ const arr=EXTERNAL_PLAYERS; let i=arr.indexOf(s.externalPlayer||'default')+dir; if(i<0)i=arr.length-1; if(i>=arr.length)i=0; SettingsStore.set({externalPlayer:arr[i]}); renderSetContent(); focusSetContent(); }
+  ));
+  wrap.appendChild(srow('Live stream format', 'MPEG-TS fits most Xtream servers; try HLS if live channels stall',
+    LIVE_STREAM_FORMAT_LABEL[s.liveStreamFormat||'ts'],
+    ()=>{ const arr=LIVE_STREAM_FORMATS; const i=(arr.indexOf(s.liveStreamFormat||'ts')+1)%arr.length; SettingsStore.set({liveStreamFormat:arr[i]}); renderSetContent(); focusSetContent(); },
+    (dir)=>{ const arr=LIVE_STREAM_FORMATS; let i=arr.indexOf(s.liveStreamFormat||'ts')+dir; if(i<0)i=arr.length-1; if(i>=arr.length)i=0; SettingsStore.set({liveStreamFormat:arr[i]}); renderSetContent(); focusSetContent(); }
+  ));
   wrap.appendChild(srow('Decoder', 'Hardware decoding is recommended for most devices',
     s.decoder==='hw'?'Hardware':'Software',
     ()=>{ const ns=s.decoder==='hw'?'sw':'hw'; SettingsStore.set({decoder:ns}); renderSetContent(); focusSetContent(); }
@@ -2015,10 +2035,32 @@ function buildStreamUrl(creds, x){
   const base=String(creds.server||'').replace(/\/+$/,'');
   const user=encodeURIComponent(creds.username||''), pass=encodeURIComponent(creds.password||'');
   if(!base || !creds.username || !creds.password) return null;
-  if(x.type==='live') return `${base}/live/${user}/${pass}/${x.stream_id}.ts`;
+  if(x.type==='live'){
+    // إعداد "Live Stream Format" (Settings -> Player) — MPEG-TS افتراضيًا
+    // (الأشيع بسيرفرات Xtream للبث المباشر)، أو HLS(m3u8) لو المستخدم بدّلها
+    // يدويًا (بعض السيرفرات/الشبكات بتشتغل أفضل بصيغة HLS تحديدًا)
+    let fmt='ts';
+    try{ fmt = (SettingsStore.load().liveStreamFormat)||'ts'; }catch(e){}
+    const ext = fmt==='hls' ? 'm3u8' : 'ts';
+    return `${base}/live/${user}/${pass}/${x.stream_id}.${ext}`;
+  }
   if(x.type==='vod') return `${base}/movie/${user}/${pass}/${x.stream_id}.${x.ext||'mp4'}`;
   if(x.type==='episode') return `${base}/series/${user}/${pass}/${x.stream_id}.${x.ext||'mp4'}`;
   return null;
+}
+// لو المستخدم اختار مشغّل خارجي (VLC/MX) بإعدادات المشغّل، نسلّمه الرابط
+// مباشرة عبر Native.openExternalPlayer بدل ما نفتح شاشة التشغيل الداخلية
+// أصلًا — يرجع true لو سلّمنا التشغيل لمشغّل خارجي (المتصل ما لازم يكمل
+// بفتح الشاشة الداخلية بهالحالة)
+function tryLaunchExternalPlayer(url){
+  let ext='default';
+  try{ ext = (SettingsStore.load().externalPlayer)||'default'; }catch(e){}
+  if(ext==='default') return false;
+  try{
+    if(window.Native && window.Native.openExternalPlayer){ window.Native.openExternalPlayer(url, ext); return true; }
+    toast('External player bridge not available here');
+  }catch(e){ toast('Could not open external player'); }
+  return false;
 }
 function fmtPlayerTime(ms){
   if(!ms || ms<0) ms=0;
@@ -2070,6 +2112,10 @@ function clearBufferTimeout(state){
   if(state.bufferTimer){ clearTimeout(state.bufferTimer); state.bufferTimer=null; }
 }
 function openLiveOverlay(item){
+  const creds=CredsStore.load();
+  const url=buildStreamUrl(creds, item.xtream);
+  if(!url){ toast('Log in first'); return; }
+  if(tryLaunchExternalPlayer(url)) return;
   // نفس مبدأ DET.fromScreen: المعاينة ممكن تُفتح من شاشة التفاصيل (زر Play)
   // أو من دليل البرامج الشبكي (يرجع لـ'browse' أصلًا قبل ما يفتحها) — نرجع
   // بالضبط لنفس الشاشة عند الرجوع
@@ -2082,9 +2128,6 @@ function openLiveOverlay(item){
   pauseHeroRotation();
   $('liveoverlay').classList.remove('off');
   renderLiveOverlay();
-  const creds=CredsStore.load();
-  const url=buildStreamUrl(creds, item.xtream);
-  if(!url){ toast('Log in first'); closeLiveOverlay(); return; }
   try{
     if(window.Native && window.Native.startPlayback){
       window.Native.startPlayback(url);
@@ -2140,6 +2183,7 @@ function openPlayer(item){
   const creds=CredsStore.load();
   const url=buildStreamUrl(creds, item.xtream);
   if(!url){ toast('Log in first'); return; }
+  if(tryLaunchExternalPlayer(url)) return;
   PLAYER.item=item; PLAYER.fromScreen=screen; PLAYER.state='buffering';
   PLAYER.errorMsg=null; PLAYER.posMs=0; PLAYER.durMs=0;
   enterFullscreenPlayback();

@@ -3,8 +3,10 @@ package com.orbittv.app
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
+import android.content.Intent
 import android.content.SharedPreferences
 import android.graphics.Color
+import android.net.Uri
 import android.os.Bundle
 import android.view.Gravity
 import android.view.LayoutInflater
@@ -505,6 +507,58 @@ class MainActivity : Activity() {
                 try { exo?.stop(); exo?.clearMediaItems() } catch (ignored: Throwable) { }
             }
         }
+
+        // تشغيل الرابط بمشغّل فيديو خارجي مثبّت على الجهاز (VLC/MX Player) بدل
+        // المشغّل الداخلي — طلب صريح من المستخدم بعد تكرار مشاكل التشغيل
+        // الداخلي على جهازه الحقيقي: مشغّلات خارجية متخصصة مجرّبة ومستقرة على
+        // كل هالفئة من الأجهزة، فبدل ما نلاحق كل علّة فك تشفير/شبكة بأنفسنا،
+        // نسلّم رابط البث لتطبيق متخصص عبر Intent قياسي (ACTION_VIEW)، تمامًا
+        // متل أي تطبيق IPTV تجاري آخر بيعمل "External Player" support.
+        @JavascriptInterface
+        fun openExternalPlayer(url: String, playerKey: String) {
+            runOnUiThread {
+                try {
+                    val pkg = when (playerKey) {
+                        "vlc" -> "org.videolan.vlc"
+                        "mx" -> "com.mxtech.videoplayer.ad" // نسخة MX Player المجانية (الأشيع)
+                        else -> null
+                    }
+                    val intent = Intent(Intent.ACTION_VIEW)
+                    intent.setDataAndType(Uri.parse(url), "video/*")
+                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    if (pkg != null) intent.setPackage(pkg)
+                    try {
+                        startActivity(intent)
+                    } catch (notFound: Exception) {
+                        if (pkg != null) {
+                            // التطبيق المطلوب (VLC/MX) مش مثبّت — نجرّب أي مشغّل فيديو
+                            // تاني مثبّت على الجهاز بدل ما نفشل بصمت بالكامل
+                            val fallback = Intent(Intent.ACTION_VIEW)
+                            fallback.setDataAndType(Uri.parse(url), "video/*")
+                            fallback.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            try {
+                                startActivity(fallback)
+                                runJs("toast(" + org.json.JSONObject.quote(
+                                    (if (playerKey == "vlc") "VLC" else "MX Player") + " is not installed — opened with another available player"
+                                ) + ")")
+                            } catch (e2: Exception) {
+                                runJs("toast(" + org.json.JSONObject.quote(
+                                    (if (playerKey == "vlc") "VLC" else "MX Player") + " is not installed on this device"
+                                ) + ")")
+                            }
+                        } else {
+                            runJs("toast(" + org.json.JSONObject.quote("No video player app found on this device") + ")")
+                        }
+                    }
+                } catch (e: Exception) {
+                    runJs("toast(" + org.json.JSONObject.quote("Could not open external player: " + (e.message ?: "")) + ")")
+                }
+            }
+        }
+    }
+
+    private fun runJs(js: String) {
+        try { web.evaluateJavascript(js, null) } catch (ignored: Throwable) { }
     }
 
     // قائمة سماح ضيقة ومحددة لأزرار التنقل فقط (D-Pad/OK) — نكتب حدث
