@@ -101,12 +101,19 @@ class MainActivity : Activity() {
     private lateinit var playerView: PlayerView
     private var playerRequestGen = 0
 
-    // نحدّث JS كل 500ms وقت التشغيل الفعلي فقط (مش بس عند كل حدث state من
+    // نحدّث JS كل ثانية وقت التشغيل الفعلي فقط (مش بس عند كل حدث state من
     // ExoPlayer) — من دونها شريط الوقت/التقدّم يضل "مجمّد" على آخر رقم وصل
     // بحدث سابق لحد ما يصير حدث جديد (إيقاف مؤقت، Seek...)، حتى لو الفيديو
     // فعليًا شغّال وبيتحرك — هاد بالضبط اللي لاحظناه بفيديو حقيقي من المستخدم:
     // الوقت واقف على 0:00 رغم ظهور المدة الكاملة (يعني ExoPlayer وصل فعليًا
     // لحالة جاهزة ومعروفة المدة، بس ما في تحديث دوري يعكس تقدّم التشغيل).
+    // كانت كل 500ms أصلًا، بس تقرير حقيقي من جهاز المستخدم (صندوق TV ضعيف)
+    // لاحظ إنه التطبيق صار "ثقيل" وقت التشغيل — كل تكة كانت تستدعي
+    // evaluateJavascript عبر الـWebView bridge بمعدّل مرتين بالثانية بنفس
+    // وقت فك تشفير فيديو حقيقي، فخفّفناها لثانية وحدة (كافية جدًا لدقة شريط
+    // تقدّم/وقت عرض، مش محتاجين نص ثانية إطلاقًا)، مع تحديث خفيف بالـJS
+    // لعنصرين بس بدل إعادة بناء الشاشة كاملة كل تكة (راجع updatePlayerProgress
+    // بـindex.html).
     private val posTickHandler = Handler(Looper.getMainLooper())
     private var posTickRunnable: Runnable? = null
     private fun startPosTicker() {
@@ -114,11 +121,11 @@ class MainActivity : Activity() {
         val r = object : Runnable {
             override fun run() {
                 notifyPlayerState("playing", null)
-                posTickHandler.postDelayed(this, 500)
+                posTickHandler.postDelayed(this, 1000)
             }
         }
         posTickRunnable = r
-        posTickHandler.postDelayed(r, 500)
+        posTickHandler.postDelayed(r, 1000)
     }
     private fun stopPosTicker() {
         posTickRunnable?.let { posTickHandler.removeCallbacks(it) }

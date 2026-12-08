@@ -301,7 +301,6 @@
      التشفير، الكودك) — يضل ظاهر دايمًا وقت التشغيل مهما كانت حالة الصورة
      (حتى لو الشاشة سودا تمامًا)، عشان أي تقرير/سكرين شوت جاي من المستخدم
      يعطينا حقائق دقيقة بدل ما نخمّن من فيديو مسجّل بكاميرا هاتف فقط */
-  .pl_diag{font-size:11px;color:rgba(255,255,255,.55);font-family:monospace;margin-top:6px;word-break:break-all}
   .pl_live_badge{display:inline-block;color:#ff3d3d;font-weight:800;font-size:13px;letter-spacing:1px}
   /* وضع "ملء الشاشة" الفعلي وقت التشغيل: نخفي كل شي تاني بالصفحة (شريط
      التنقل الرئيسي/البانر/الصفوف، أو أي شاشة .off-toggle تانية كانت ظاهرة
@@ -2201,8 +2200,7 @@ function renderLiveOverlay(){
   else if(LIVEOVERLAY.state==='error') badge=`<div class="lo_noplayer">⚠ ${LIVEOVERLAY.errorMsg||'Playback error — check the connection/subscription'}</div>`;
   else if(LIVEOVERLAY.state==='nopreview') badge=`<div class="lo_noplayer">Preview mode — native player bridge not available here</div>`;
   $('liveoverlay').innerHTML = `${badge}
-    <div class="lo_card"><div class="lo_chan">${it.name}</div>${body}</div>
-    ${LIVEOVERLAY.diag?`<div class="pl_diag">${LIVEOVERLAY.diag}</div>`:''}`;
+    <div class="lo_card"><div class="lo_chan">${it.name}</div>${body}</div>`;
 }
 function handleLiveOverlayKey(e){
   if(isBackKey(e)) closeLiveOverlay();
@@ -2259,8 +2257,22 @@ function renderPlayer(){
     <div class="pl_bottom">
       <div class="pl_bar"><div class="pl_fill" style="width:${pct.toFixed(1)}%"></div></div>
       <div class="pl_time">${fmtPlayerTime(PLAYER.posMs)} / ${fmtPlayerTime(PLAYER.durMs)}</div>
-      ${PLAYER.diag?`<div class="pl_diag">${PLAYER.diag}</div>`:''}
     </div>`;
+}
+// تحديث خفيف لموضع التشغيل فقط (الوقت + شريط التقدّم) بدون إعادة بناء كل
+// innerHTML الشاشة من الصفر — هاد الفرق بين تحديث كل نص/وسم من جديد كل نص
+// ثانية (ثقيل فعليًا على معالج صندوق TV ضعيف، خصوصًا وقت فك تشفير فيديو
+// بنفس الوقت) وبين تعديل خاصيتين بس على عنصرين موجودين أصلًا بالـDOM.
+// يُستخدم وقت "تكة" دورية عادية بدون أي تغيّر حقيقي بحالة العرض (buffering/
+// playing/paused/...)؛ renderPlayer() الكامل يضل يُستدعى فقط عند تغيّر
+// الحالة الفعلي (أو أول مرة تُفتح الشاشة).
+function updatePlayerProgress(){
+  const bar=document.querySelector('#player .pl_fill');
+  const time=document.querySelector('#player .pl_time');
+  if(!bar || !time){ renderPlayer(); return; }
+  const pct = PLAYER.durMs>0 ? Math.max(0, Math.min(100, (PLAYER.posMs/PLAYER.durMs)*100)) : 0;
+  bar.style.width = pct.toFixed(1)+'%';
+  time.textContent = fmtPlayerTime(PLAYER.posMs)+' / '+fmtPlayerTime(PLAYER.durMs);
 }
 function handlePlayerKey(e, K){
   if(isBackKey(e)){ closePlayer(); return; }
@@ -2277,19 +2289,24 @@ function handlePlayerKey(e, K){
 // بالمشغّل — نفس أسلوب window.onCatalogImportDone/onEpgImportDone الموجود
 // أصلًا، منطق موحّد عبر كل التطبيق لتواصل Kotlin->JS
 window.onPlayerState = function(state, errorMsg, posMs, durMs, diag){
-  // state===null معناها "تحديث تشخيصي بس" (مثلًا onVideoSizeChanged بـ
-  // MainActivity.kt) — بدون تغيير حالة العرض الحالية (buffering/playing/...)
+  // state===null معناها "تحديث تشخيصي/تكة دورية بس" (onVideoSizeChanged أو
+  // مؤقّت الموضع بـMainActivity.kt) — بدون تغيير حالة العرض الحالية
+  // (buffering/playing/paused/...). نفرّق هون بين "تغيّر حالة حقيقي" (لازم
+  // إعادة بناء الشاشة كاملة) و"تكة موضع عادية وقت التشغيل" (كل نص ثانية —
+  // تكفيها تحديث خفيف لعنصرين بس، إعادة بناء innerHTML الكامل بهالمعدّل
+  // كانت فعليًا تثقّل التطبيق على صندوق TV ضعيف وقت فك تشفير فيديو بنفس
+  // الوقت — ملاحظة حقيقية من جهاز مستخدم).
   if(screen==='liveoverlay'){
     if(state && state!=='buffering') clearBufferTimeout(LIVEOVERLAY);
+    const changed = !!state && state!==LIVEOVERLAY.state;
     if(state) { LIVEOVERLAY.state=state; LIVEOVERLAY.errorMsg=errorMsg; }
-    if(diag!=null) LIVEOVERLAY.diag=diag;
-    renderLiveOverlay();
+    if(changed) renderLiveOverlay(); // لا شريط وقت بشاشة اللايف أصلًا، فتكة الموضع العادية ما بتحتاج أي رسم
   } else if(screen==='player'){
     if(state && state!=='buffering') clearBufferTimeout(PLAYER);
+    const changed = !!state && state!==PLAYER.state;
     if(state) { PLAYER.state=state; PLAYER.errorMsg=errorMsg; }
     PLAYER.posMs=posMs||0; PLAYER.durMs=durMs||0;
-    if(diag!=null) PLAYER.diag=diag;
-    renderPlayer();
+    if(changed) renderPlayer(); else updatePlayerProgress();
   }
 };
 
