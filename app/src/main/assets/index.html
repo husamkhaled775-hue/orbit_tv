@@ -2018,20 +2018,31 @@ function fmtPlayerTime(ms){
 // تحت WebView) يبين من تحتهن — بس هاد لحاله مش كفاية: شاشة #detail و#browse
 // (اللي الـPlay انضغط منها) عندهن خلفية سوليدة (var(--bg)) وبتضلوا ظاهرين
 // جوا نفس WebView لو ما انحجبوا صراحة بـ.off، وبيغطّوا الفيديو بالكامل حتى
-// لو الطبقة الشفافة فوقهن (نفس ترتيب z-index الداخلي لصفحة الويب، مش علاقة
-// بترتيب PlayerView/WebView الأصلي). فلازم نحجب شاشة المصدر صراحة وقت
-// التشغيل، ونرجّعها لما نسكّر — هاد بالضبط كان سبب "ما في شي عالإطلاق":
-// الفيديو كان شغّال فعليًا بالخلفية، بس شاشة التفاصيل السوليدة كانت
-// قاعدة فوقه جوا نفس WebView وتغطّيه بالكامل.
+// لو الطبقة الشفافة فوقهن.
+//
+// درس مستفاد من تجربة حقيقية على جهاز: أول نسخة من هاد الإصلاح كانت تحجب
+// بس شاشة *screen* الحالية (مثلًا #detail لو فُتح المشغّل من التفاصيل) —
+// بس لو #detail نفسها كانت مفتوحة أصلًا فوق #browse (الحالة الطبيعية: تدخل
+// Browse ثم تفتح تفاصيل فيلم)، تبقى #browse تحتها ظاهرة وما إلها علاقة بـ
+// screen الحالي، فتظل تغطي الفيديو بنفس الطريقة بالضبط (شفنا هيك بالضبط
+// بفيديو/سكرين شوت من الجهاز: شاشة Browse كاملة بالخلف بدل التفاصيل، مع
+// نفس شريط Buffering/التقدّم عالق فوقها). الحل الصحيح: نحجب *كل* شاشات
+// الخلفية السوليدة الموجودة فعليًا (مش بس الحالية)، ونرجّع بالضبط يلي حجبناه
+// نحن فقط (مش شي كان أصلًا مخفي من قبل).
+const UNDERLYING_SCREEN_IDS = ['detail', 'browse'];
 function hideUnderlyingScreenFor(overlayState){
-  let id=null;
-  if(screen==='detail') id='detail';
-  else if(screen==='browse') id='browse';
-  if(id){ $(id).classList.add('off'); overlayState.hiddenScreenId=id; }
-  else overlayState.hiddenScreenId=null;
+  overlayState.hiddenScreenIds = [];
+  UNDERLYING_SCREEN_IDS.forEach(id=>{
+    const el=$(id);
+    if(el && !el.classList.contains('off')){
+      el.classList.add('off');
+      overlayState.hiddenScreenIds.push(id);
+    }
+  });
 }
 function restoreUnderlyingScreen(overlayState){
-  if(overlayState.hiddenScreenId){ $(overlayState.hiddenScreenId).classList.remove('off'); overlayState.hiddenScreenId=null; }
+  (overlayState.hiddenScreenIds||[]).forEach(id=>{ const el=$(id); if(el) el.classList.remove('off'); });
+  overlayState.hiddenScreenIds=[];
 }
 
 /* ============================================================
@@ -2039,7 +2050,7 @@ function restoreUnderlyingScreen(overlayState){
    الحالي + شريط تقدّم + البرنامج التالي، تقعد كطبقة شفافة فوق فيديو
    حقيقي يشتغل بالخلفية (PlayerView جوا MainActivity.kt، تحت WebView).
    ============================================================ */
-const LIVEOVERLAY = { item:null, fromScreen:'home', state:'idle', errorMsg:null, hiddenScreenId:null };
+const LIVEOVERLAY = { item:null, fromScreen:'home', state:'idle', errorMsg:null, hiddenScreenIds:[] };
 function openLiveOverlay(item){
   // نفس مبدأ DET.fromScreen: المعاينة ممكن تُفتح من شاشة التفاصيل (زر Play)
   // أو من دليل البرامج الشبكي (يرجع لـ'browse' أصلًا قبل ما يفتحها) — نرجع
@@ -2098,7 +2109,7 @@ function handleLiveOverlayKey(e){
    شاشة تشغيل الأفلام/المسلسلات (VOD Player) — نفس مبدأ #liveoverlay
    تمامًا، بس مع شريط تقدّم زمني حقيقي وتحكم Seek (مو بث مباشر)
    ============================================================ */
-const PLAYER = { item:null, fromScreen:'home', state:'idle', errorMsg:null, posMs:0, durMs:0, hiddenScreenId:null };
+const PLAYER = { item:null, fromScreen:'home', state:'idle', errorMsg:null, posMs:0, durMs:0, hiddenScreenIds:[] };
 function openPlayer(item){
   const creds=CredsStore.load();
   const url=buildStreamUrl(creds, item.xtream);
