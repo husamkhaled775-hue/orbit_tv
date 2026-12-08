@@ -2,11 +2,21 @@ package com.orbittv.app
 
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.content.Context
+import android.content.SharedPreferences
 import android.os.Bundle
 import android.view.WindowManager
+import android.webkit.JavascriptInterface
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.security.crypto.EncryptedSharedPreferences
+import androidx.security.crypto.MasterKey
+import java.io.ByteArrayInputStream
+import java.net.HttpURLConnection
+import java.net.URL
 
 /**
  * ORBIT TV — مشروع Android جديد بالكامل (صفر كود منقول من أي مشروع سابق)،
@@ -18,8 +28,41 @@ import android.webkit.WebViewClient
  * أسفل) بالذات بهاي الخطوة، كتابة جديدة بالكامل (مش كود منقول) بس بنفس
  * الأسلوب المثبت نجاحه بمشاريع سابقة: بدونها التنقل بالريموت جوا WebView غير
  * موثوق على هاي الفئة من أجهزة أندرويد TV، وهذا قيد تقني حقيقي، مش تصميم بديل.
+ *
+ * هاي الخطوة (ربط Xtream Codes الحقيقي): أضفنا (1) تخزين بيانات تسجيل الدخول
+ * (سيرفر/يوزر/باسورد) مشفّرة على الجهاز، و(2) بروكسي شبكة داخلي (proxy.local
+ * عبر shouldInterceptRequest) يمرر طلبات player_api.php الحقيقية — ضروري لأن
+ * صفحة الويب محمّلة من file:// ومعظم سيرفرات Xtream الحقيقية ما بترجع ترويسات
+ * CORS أصلًا، فـfetch مباشر من الصفحة بينرفض بالمتصفح حتى لو نجح على مستوى
+ * الشبكة فعليًا. هاد قيد تقني مؤكّد (نفس الدرس المستفاد بمشاريع سابقة)، مش
+ * اختيار تصميم، وكتابته هون جديدة بالكامل.
  */
 class MainActivity : Activity() {
+
+    // تخزين آمن لبيانات تسجيل دخول Xtream فقط (سيرفر/يوزر/باسورد) — أي بيانات
+    // أخرى (تاريخ انتهاء الاشتراك، الكتالوج المؤقت) مش حسّاسة فبتتخزّن عاديًا
+    // بـlocalStorage من جافاسكربت مباشرة، ما إلها داعي تمر هون
+    private val plain by lazy { getSharedPreferences("plain", Context.MODE_PRIVATE) }
+    private val securePrefs: SharedPreferences by lazy {
+        val mk = MasterKey.Builder(this).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build()
+        EncryptedSharedPreferences.create(
+            this, "secure", mk,
+            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+        )
+    }
+    private fun putS(k: String, v: String) {
+        try { securePrefs.edit().putString(k, v).apply(); plain.edit().remove(k).apply() }
+        catch (e: Exception) { try { plain.edit().putString(k, v).apply() } catch (e2: Exception) { } }
+    }
+    private fun getS(k: String): String {
+        try { val r = securePrefs.getString(k, null); if (r != null) return r } catch (e: Exception) { }
+        return try { plain.getString(k, "") ?: "" } catch (e: Exception) { "" }
+    }
+    private fun removeS(k: String) {
+        try { securePrefs.edit().remove(k).apply() } catch (e: Exception) { }
+        try { plain.edit().remove(k).apply() } catch (e: Exception) { }
+    }
 
     private lateinit var web: WebView
 
@@ -39,10 +82,100 @@ class MainActivity : Activity() {
             domStorageEnabled = true
             allowFileAccess = true
             allowUniversalAccessFromFileURLs = true
+            allowFileAccessFromFileURLs = true
+            mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
             cacheMode = WebSettings.LOAD_DEFAULT
         }
-        web.webViewClient = WebViewClient()
+        web.webViewClient = object : WebViewClient() {
+            // بروكسي داخلي لطلبات Xtream API: صفحة الويب (file://) ما بتقدر تعمل
+            // fetch مباشر لسيرفر Xtream الحقيقي وتقرأ الرد — أغلب سيرفرات Xtream
+            // ما بترجع ترويسات CORS، فالمتصفح يرفض قراءة الرد حتى لو نجح الاتصال
+            // فعليًا. هون نعترض أي طلب لمضيف وهمي "proxy.local" ونسوي الاتصال
+            // الحقيقي بكود أندرويد أصلي (ما إله علاقة بمفهوم CORS إطلاقًا)،
+            // ونرجّع الرد مع ترويسة Access-Control-Allow-Origin مسموحة.
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+                val u = request.url
+                if (u.host != "proxy.local") return null
+                val cors = mapOf("Access-Control-Allow-Origin" to "*")
+                return try {
+                    var target = u.getQueryParameter("u") ?: return null
+                    // HttpURLConnection ما بتتابع التحويل (redirect) تلقائيًا لو
+                    // غيّر البروتوكول (http<->https) — شائع جدًا بسيرفرات Xtream
+                    // الحقيقية اللي وراها Cloudflare أو بروكسي عكسي بيفرض https،
+                    // فنتابعه يدويًا هون
+                    var c: HttpURLConnection
+                    var redirects = 0
+                    while (true) {
+                        c = URL(target).openConnection() as HttpURLConnection
+                        c.connectTimeout = 15000
+                        c.readTimeout = 20000
+                        c.instanceFollowRedirects = false
+                        c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android) ORBITTV")
+                        val code = c.responseCode
+                        if (code in 300..399 && redirects < 6) {
+                            val loc = c.getHeaderField("Location")
+                            if (loc.isNullOrEmpty()) break
+                            target = if (loc.startsWith("http://") || loc.startsWith("https://")) loc
+                                      else URL(URL(target), loc).toString()
+                            redirects++
+                            continue
+                        }
+                        break
+                    }
+                    val code = c.responseCode
+                    val stream = (if (code >= 400) c.errorStream else c.inputStream)
+                        ?: ByteArrayInputStream(ByteArray(0))
+                    WebResourceResponse(
+                        "application/json", "utf-8", code,
+                        if (code in 200..299) "OK" else "Error", cors, stream
+                    )
+                } catch (e: Exception) {
+                    WebResourceResponse(
+                        "application/json", "utf-8", 502, "Bad Gateway", cors,
+                        ByteArrayInputStream((e.message ?: "error").toByteArray())
+                    )
+                }
+            }
+        }
+        web.addJavascriptInterface(Bridge(), "Native")
         web.loadUrl("file:///android_asset/index.html")
+    }
+
+    // ---------------- جسر الجافاسكربت (Native) ----------------
+    // حاليًا: تخزين/قراءة/مسح بيانات تسجيل دخول Xtream (مشفّرة)، وإظهار/إخفاء
+    // لوحة المفاتيح البرمجية بشكل صريح فقط (أبدًا من مجرّد تظليل تنقّل بالريموت
+    // — هاد بالضبط الدرس المستفاد من علّة "الريموت ميت" بمشروع سابق: استدعاء
+    // focus() من جافاسكربت أثناء تنقّل بالريموت فقط (مش من ضغطة OK حقيقية) كان
+    // يفعّل لوحة المفاتيح تلقائيًا ويخطف كل أزرار الريموت بعدها. هون صفحة الويب
+    // ما تنادي showKeyboard/hideKeyboard إلا صراحة لما المستخدم يدخل/يطلع من
+    // وضع "تحرير" حقل فعلي.
+    inner class Bridge {
+        @JavascriptInterface
+        fun saveCreds(json: String) { putS("xtream_creds", json) }
+        @JavascriptInterface
+        fun getCreds(): String = getS("xtream_creds")
+        @JavascriptInterface
+        fun clearCreds() { removeS("xtream_creds") }
+
+        @JavascriptInterface
+        fun showKeyboard() {
+            runOnUiThread {
+                try {
+                    val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+                    web.requestFocus()
+                    imm.showSoftInput(web, android.view.inputmethod.InputMethodManager.SHOW_FORCED)
+                } catch (ignored: Throwable) { }
+            }
+        }
+        @JavascriptInterface
+        fun hideKeyboard() {
+            runOnUiThread {
+                try {
+                    val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+                    imm.hideSoftInputFromWindow(web.windowToken, 0)
+                } catch (ignored: Throwable) { }
+            }
+        }
     }
 
     // قائمة سماح ضيقة ومحددة لأزرار التنقل فقط (D-Pad/OK) — نكتب حدث

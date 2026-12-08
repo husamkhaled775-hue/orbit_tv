@@ -136,6 +136,23 @@
   .epname{margin-top:7px;font-size:13px;color:var(--txt-dim)}
   .epcard.foc .epname{color:#fff}
   .epdur{font-size:11.5px;color:rgba(255,255,255,.4)}
+
+  /* ---------------- شاشة تسجيل الدخول (Xtream Codes) ---------------- */
+  #login{position:fixed;inset:0;z-index:260;background:var(--bg);display:flex;align-items:center;justify-content:center}
+  #login.off{display:none}
+  .login_wrap{width:420px}
+  .login_logo{font-size:30px;font-weight:800;color:var(--accent);margin-bottom:6px;text-align:center}
+  .login_sub{font-size:14px;color:var(--txt-dim);margin-bottom:28px;text-align:center}
+  .lfield{margin-bottom:16px}
+  .lfield label{display:block;font-size:13px;color:var(--txt-dim);margin-bottom:6px}
+  .lfield input{width:100%;height:46px;border-radius:8px;border:2px solid transparent;background:rgba(255,255,255,.07);
+    color:#fff;font-size:15px;padding:0 14px;outline:none;font-family:inherit}
+  .lfield input.foc{border-color:var(--accent)}
+  .lbtn{height:48px;border-radius:8px;background:var(--pill);display:flex;align-items:center;justify-content:center;
+    font-size:15px;font-weight:700;margin-top:10px;color:#fff;cursor:pointer}
+  .lbtn.foc{background:var(--accent);color:#1a0b00}
+  .login_status{min-height:20px;margin-top:14px;font-size:13.5px;text-align:center;color:var(--txt-dim)}
+  .login_status.err{color:#ff6b6b}
 </style>
 </head>
 <body>
@@ -190,6 +207,27 @@
   </div>
 
   <div id="detail" class="off"></div>
+
+  <div id="login" class="off">
+    <div class="login_wrap">
+      <div class="login_logo">ORBIT TV</div>
+      <div class="login_sub">Sign in with your Xtream Codes subscription</div>
+      <div class="lfield">
+        <label>Server URL</label>
+        <input type="text" id="lf_server" placeholder="http://example.com:8080" autocomplete="off">
+      </div>
+      <div class="lfield">
+        <label>Username</label>
+        <input type="text" id="lf_user" autocomplete="off">
+      </div>
+      <div class="lfield">
+        <label>Password</label>
+        <input type="password" id="lf_pass" autocomplete="off">
+      </div>
+      <div class="lbtn" id="lf_submit">Login</div>
+      <div class="login_status" id="login_status"></div>
+    </div>
+  </div>
 
   <div id="toast" style="position:fixed;left:50%;bottom:28px;transform:translateX(-50%) translateY(20px);
     background:rgba(20,20,24,.95);color:#fff;padding:10px 18px;border-radius:8px;font-size:14px;
@@ -250,7 +288,8 @@ function renderRows(){
     const sc=sec.querySelector('.rscroll');
     row.items.forEach((it,ii)=>{
       const c=document.createElement('div'); c.className='card';
-      c.innerHTML = `<div class="poster" style="background:${it.bg}"></div><div class="cname">${it.name}</div>`;
+        const posterStyle = it.poster ? `background-image:url('${it.poster}');background-size:cover;background-position:center` : `background:${it.bg}`;
+      c.innerHTML = `<div class="poster" style="${posterStyle}"></div><div class="cname">${it.name}</div>`;
       c.addEventListener('click', ()=>{ zone='row'; rowIdx=ri; itemIdx=ii; focusRowItem(); activateCurrent(); });
       sc.appendChild(c);
     });
@@ -359,6 +398,7 @@ document.addEventListener('keydown', function(e){
   const K_UP=e.key==='ArrowUp'||kc===38, K_DOWN=e.key==='ArrowDown'||kc===40;
   const K_OK=e.key==='Enter'||kc===13||kc===23||kc===66;
 
+  if(screen==='login'){ handleLoginKey(e, {K_LEFT,K_RIGHT,K_UP,K_DOWN,K_OK}); return; }
   if(screen==='detail'){ handleDetailKey(e, {K_LEFT,K_RIGHT,K_UP,K_DOWN,K_OK}); return; }
   if(screen==='settings'){ handleSettingsKey(e, {K_LEFT,K_RIGHT,K_UP,K_DOWN,K_OK}); return; }
 
@@ -430,7 +470,8 @@ const SET_CATS = [
   {id:'sections', name:'Sections', icon:'<path d="M4 6h16M4 12h16M4 18h10"/>'},
   {id:'profiles', name:'Profiles', icon:'<circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 4-6 8-6s8 2 8 6"/>'},
   {id:'lock', name:'Parental Lock', icon:'<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/>'},
-  {id:'network', name:'Network', icon:'<path d="M5 12a7 7 0 0114 0"/><path d="M8.5 15a3.5 3.5 0 017 0"/><circle cx="12" cy="18" r="1"/>'}
+  {id:'network', name:'Network', icon:'<path d="M5 12a7 7 0 0114 0"/><path d="M8.5 15a3.5 3.5 0 017 0"/><circle cx="12" cy="18" r="1"/>'},
+  {id:'account', name:'Account', icon:'<circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 4-6 8-6s8 2 8 6"/>'}
 ];
 
 function renderSetSide(){
@@ -636,6 +677,24 @@ function renderSetContent(){
   else if(SET.cat==='profiles') renderProfilesSettings();
   else if(SET.cat==='lock') renderLockSettings();
   else if(SET.cat==='network') renderNetworkSettings();
+  else if(SET.cat==='account') renderAccountSettings();
+}
+
+/* ---------------- Account (Xtream login info) ---------------- */
+function renderAccountSettings(){
+  const creds=CredsStore.load(); const acc=AccountInfo.load();
+  const wrap=$('set_content'); wrap.innerHTML='<h2>Account</h2>';
+  if(!creds){
+    wrap.appendChild(srow('Not logged in', 'Sign in with your Xtream Codes subscription', '',
+      ()=>{ closeSettings(); showLogin(); }));
+    return;
+  }
+  wrap.appendChild(srow('Server', '', creds.server));
+  wrap.appendChild(srow('Username', '', creds.username));
+  wrap.appendChild(srow('Subscription expires', '', AccountInfo.expiryLabel()));
+  wrap.appendChild(srow('Status', '', (acc&&acc.status)||'Unknown'));
+  wrap.appendChild(srow('Log out', 'Clears the saved login and returns to the login screen', '',
+    ()=>{ CredsStore.clear(); AccountInfo.save(null); closeSettings(); showLogin(); }));
 }
 
 function openSettings(){
@@ -709,6 +768,7 @@ function openDetail(item){
   pauseHeroRotation();
   $('detail').classList.remove('off');
   renderDetail();
+  enrichDetailIfNeeded(item);
 }
 function closeDetail(){
   screen='home'; $('detail').classList.add('off'); DET.item=null;
@@ -726,8 +786,9 @@ function renderDetail(){
         <div class="epdur">${e.duration}</div></div>`).join('') +
       `</div>`;
   }
+  const detBgStyle = it.poster ? `background-image:url('${it.poster}');background-size:cover;background-position:center` : `background:${it.bg}`;
   $('detail').innerHTML = `
-    <div class="det_bg" style="background:${it.bg}"></div>
+    <div class="det_bg" style="${detBgStyle}"></div>
     <div class="det_grad"></div>
     <div class="det_content">
       <div class="det_title">${it.name}</div>
@@ -789,6 +850,291 @@ function handleDetailKey(e,K){
   }
 }
 
+/* ============================================================
+   ربط Xtream Codes الحقيقي — تسجيل دخول، جلب الباقات/القنوات من
+   player_api.php، فلترة تلقائية للرياضة، ونموذج بيانات "متابعة المشاهدة".
+   أي اتصال شبكة حقيقي هون يمر عبر بروكسي WebView الداخلي (proxy.local) لما
+   نكون جوا التطبيق الحقيقي (تفادي قيود CORS — راجع تعليق Kotlin)، ويرجع
+   لـfetch مباشر وقت الاختبار بمتصفح تطوير عادي (ما في window.Native هناك).
+   ============================================================ */
+const CredsStore = {
+  KEY:'xtream_creds_v1',
+  save(creds){
+    try{ if(window.Native && window.Native.saveCreds){ window.Native.saveCreds(JSON.stringify(creds)); return; } }catch(e){}
+    try{ localStorage.setItem(this.KEY, JSON.stringify(creds)); }catch(e){}
+  },
+  load(){
+    try{
+      if(window.Native && window.Native.getCreds){
+        const raw=window.Native.getCreds();
+        if(!raw) return null;
+        const p=JSON.parse(raw);
+        return (p && p.server) ? p : null;
+      }
+    }catch(e){}
+    try{ const raw=localStorage.getItem(this.KEY); return raw?JSON.parse(raw):null; }catch(e){ return null; }
+  },
+  clear(){
+    try{ if(window.Native && window.Native.clearCreds) window.Native.clearCreds(); }catch(e){}
+    try{ localStorage.removeItem(this.KEY); }catch(e){}
+  }
+};
+const AccountInfo = {
+  KEY:'xtream_account_v1',
+  save(userInfo){ try{ localStorage.setItem(this.KEY, JSON.stringify(userInfo)); }catch(e){} },
+  load(){ try{ return JSON.parse(localStorage.getItem(this.KEY)||'null'); }catch(e){ return null; } },
+  expiryLabel(){
+    const u=this.load(); if(!u || u.exp_date===undefined || u.exp_date===null || u.exp_date==='') return 'Unknown';
+    if(u.exp_date==='null') return 'No expiration';
+    const ts=parseInt(u.exp_date,10);
+    if(!ts) return 'Unknown';
+    const d=new Date(ts*1000);
+    return d.toLocaleDateString(undefined,{year:'numeric',month:'short',day:'numeric'});
+  }
+};
+
+const Xtream = {
+  apiBase(creds){ return creds.server.replace(/\/+$/,''); },
+  apiUrl(creds, params){
+    const q=new URLSearchParams(Object.assign({username:creds.username, password:creds.password}, params||{}));
+    return this.apiBase(creds)+'/player_api.php?'+q.toString();
+  },
+  rawFetch(url){
+    if(window.Native && window.Native.getCreds){
+      return fetch('http://proxy.local/?u='+encodeURIComponent(url), {cache:'no-store'});
+    }
+    return fetch(url, {cache:'no-store'});
+  },
+  async call(creds, params){
+    const r=await this.rawFetch(this.apiUrl(creds, params));
+    if(!r.ok) throw new Error('HTTP '+r.status);
+    return r.json();
+  },
+  auth(creds){ return this.call(creds, {}); },
+  liveCategories(creds){ return this.call(creds, {action:'get_live_categories'}); },
+  liveStreams(creds, catId){ return this.call(creds, {action:'get_live_streams', category_id:catId}); },
+  vodCategories(creds){ return this.call(creds, {action:'get_vod_categories'}); },
+  vodStreams(creds, catId){ return this.call(creds, {action:'get_vod_streams', category_id:catId}); },
+  vodInfo(creds, vodId){ return this.call(creds, {action:'get_vod_info', vod_id:vodId}); },
+  seriesCategories(creds){ return this.call(creds, {action:'get_series_categories'}); },
+  series(creds, catId){ return this.call(creds, {action:'get_series', category_id:catId}); },
+  seriesInfo(creds, seriesId){ return this.call(creds, {action:'get_series_info', series_id:seriesId}); },
+  shortEpg(creds, streamId, limit){ return this.call(creds, {action:'get_short_epg', stream_id:streamId, limit:limit||4}); },
+  // ملاحظة: xmltv.php بيرجع تفريغ EPG كامل بصيغة XML لكل القنوات — ثقيل على
+  // صندوق TV لتوزيع كبير. الأعملي (ومستخدم بتطبيقات IPTV حقيقية) هو
+  // get_short_epg لكل قناة عند الحاجة فقط (أعلاه)؛ خطوة Live TV/EPG الجاية
+  // رح تستخدم هاي. حافظنا على الرابط هون للتوافق فقط.
+  xmltvUrl(creds){ return this.apiBase(creds)+'/xmltv.php?username='+encodeURIComponent(creds.username)+'&password='+encodeURIComponent(creds.password); },
+  streamUrlLive(creds, id, ext){ return this.apiBase(creds)+'/live/'+creds.username+'/'+creds.password+'/'+id+'.'+(ext||'m3u8'); },
+  streamUrlVod(creds, id, ext){ return this.apiBase(creds)+'/movie/'+creds.username+'/'+creds.password+'/'+id+'.'+(ext||'mp4'); },
+  streamUrlSeriesEp(creds, id, ext){ return this.apiBase(creds)+'/series/'+creds.username+'/'+creds.password+'/'+id+'.'+(ext||'mp4'); }
+};
+
+const SPORT_KEYWORDS = /sport|رياض/i;
+function isSportCategory(cat){ return SPORT_KEYWORDS.test(cat && cat.category_name || ''); }
+
+const CatalogStore = {
+  KEY:'xtream_catalog_v1',
+  save(data){ try{ localStorage.setItem(this.KEY, JSON.stringify(Object.assign({fetchedAt:Date.now()}, data))); }catch(e){} },
+  load(){ try{ return JSON.parse(localStorage.getItem(this.KEY)||'null'); }catch(e){ return null; } }
+};
+
+// نموذج بيانات "متابعة المشاهدة" — جاهز فعليًا (قراءة/كتابة/ترتيب حسب آخر
+// استخدام)، بس هلأ رح يضل فاضي: ما في مشغّل فيديو حقيقي بعد بـORBIT TV يقدر
+// يسجّل نقطة التوقف أثناء التشغيل (خطوة لاحقة منفصلة). تصريح صريح، مش تخمين.
+const WatchProgress = {
+  KEY:'xtream_progress_v1',
+  load(){ try{ return JSON.parse(localStorage.getItem(this.KEY)||'{}'); }catch(e){ return {}; } },
+  save(map){ try{ localStorage.setItem(this.KEY, JSON.stringify(map)); }catch(e){} },
+  set(id, data){ const m=this.load(); m[id]=Object.assign({ts:Date.now()}, data); this.save(m); },
+  list(){ const m=this.load(); return Object.keys(m).map(k=>Object.assign({id:k}, m[k])).sort((a,b)=>b.ts-a.ts); }
+};
+function buildContinueWatchingRow(){
+  const items=WatchProgress.list().map(p=>p.item).filter(Boolean);
+  return items.length ? {id:'continue', title:'Continue Watching', items} : homeRows[0];
+}
+
+function xtreamVodToItem(v){
+  return {
+    id:'vod_'+v.stream_id, kind:'movie', name:v.name||('Movie '+v.stream_id),
+    bg:GRADIENTS[(v.stream_id||0)%GRADIENTS.length], poster:v.stream_icon||'',
+    year:v.year||'—', duration:'—', genre:v.genre||'', rating:v.rating||'—',
+    cast:v.cast ? String(v.cast).split(',').map(s=>s.trim()).slice(0,3) : ['—'],
+    desc:v.plot||'No synopsis available from the provider for this title yet.',
+    episodes:null, xtream:{type:'vod', stream_id:v.stream_id, ext:v.container_extension||'mp4'}
+  };
+}
+function xtreamSeriesToItem(s){
+  return {
+    id:'series_'+s.series_id, kind:'series', name:s.name||('Series '+s.series_id),
+    bg:GRADIENTS[(s.series_id||0)%GRADIENTS.length], poster:s.cover||'',
+    year:s.releaseDate?String(s.releaseDate).slice(0,4):'—', duration:'—',
+    genre:s.genre||'', rating:s.rating||'—',
+    cast:s.cast ? String(s.cast).split(',').map(x=>x.trim()).slice(0,3) : ['—'],
+    desc:s.plot||'No synopsis available from the provider for this title yet.',
+    episodes:null, xtream:{type:'series', series_id:s.series_id}
+  };
+}
+
+async function enrichDetailIfNeeded(item){
+  if(!item || !item.xtream) return;
+  const creds=CredsStore.load(); if(!creds) return;
+  try{
+    if(item.xtream.type==='vod'){
+      const info=await Xtream.vodInfo(creds, item.xtream.stream_id);
+      const inf=info && info.info; if(!inf) return;
+      item.desc=inf.plot||item.desc;
+      item.cast=inf.cast ? String(inf.cast).split(',').map(s=>s.trim()).slice(0,5) : item.cast;
+      item.rating=inf.rating||item.rating;
+      item.duration=inf.duration||item.duration;
+      if(DET.item===item) renderDetail();
+    } else if(item.xtream.type==='series'){
+      const info=await Xtream.seriesInfo(creds, item.xtream.series_id);
+      const inf=info && info.info; const eps=info && info.episodes;
+      if(inf){
+        item.desc=inf.plot||item.desc;
+        item.cast=inf.cast ? String(inf.cast).split(',').map(s=>s.trim()).slice(0,5) : item.cast;
+        item.rating=inf.rating||item.rating;
+      }
+      if(eps){
+        const firstSeason=Object.keys(eps)[0];
+        item.episodes=(eps[firstSeason]||[]).map(e=>({
+          id:'e'+e.id, name:e.title||('Episode '+e.episode_num),
+          duration:(e.info && e.info.duration)||'—', xtreamId:e.id
+        }));
+      }
+      if(DET.item===item) renderDetail();
+    }
+  }catch(err){ /* نحافظ على البيانات التجريبية/الأولية — ما نكسّر الشاشة لو فشل الطلب */ }
+}
+
+async function loadHomePreviewRows(creds, vodCats, seriesCats){
+  try{
+    const firstVodCat=(vodCats||[])[0];
+    const firstSeriesCat=(seriesCats||[])[0];
+    const [vodStreams, seriesList] = await Promise.all([
+      firstVodCat ? Xtream.vodStreams(creds, firstVodCat.category_id) : Promise.resolve([]),
+      firstSeriesCat ? Xtream.series(creds, firstSeriesCat.category_id) : Promise.resolve([])
+    ]);
+    const movieItems=(vodStreams||[]).slice(0,20).map(xtreamVodToItem);
+    const seriesItems=(seriesList||[]).slice(0,20).map(xtreamSeriesToItem);
+    homeRows[0]=buildContinueWatchingRow();
+    if(movieItems.length) homeRows[1]={id:'trending', title:'Latest Movies', items:movieItems};
+    if(seriesItems.length) homeRows[2]={id:'popular', title:'Latest Series', items:seriesItems};
+    renderRows();
+    if(zone==='row'){
+      if(rowIdx>=homeRows.length) rowIdx=homeRows.length-1;
+      if(rowIdx<0) rowIdx=0;
+      const row=homeRows[rowIdx];
+      if(itemIdx>=row.items.length) itemIdx=row.items.length-1;
+      if(itemIdx<0) itemIdx=0;
+      focusRowItem();
+    }
+  }catch(err){ /* فشل التحميل — نبقي صفوف الهوم التجريبية بدل ما نكسّر الواجهة */ }
+}
+
+async function loadCatalog(creds){
+  try{
+    const [liveCats, vodCats, seriesCats] = await Promise.all([
+      Xtream.liveCategories(creds), Xtream.vodCategories(creds), Xtream.seriesCategories(creds)
+    ]);
+    const sportCats=(liveCats||[]).filter(isSportCategory);
+    CatalogStore.save({liveCats, vodCats, seriesCats, sportCatIds:sportCats.map(c=>c.category_id)});
+    toast('Catalog loaded: '+((liveCats||[]).length)+' live categories ('+sportCats.length+' sport), '+
+      ((vodCats||[]).length)+' movie categories, '+((seriesCats||[]).length)+' series categories');
+    await loadHomePreviewRows(creds, vodCats, seriesCats);
+  }catch(err){
+    toast('Could not load your catalog: '+(err && err.message ? err.message : 'network error'));
+  }
+}
+
+/* ---------------- شاشة تسجيل الدخول ----------------
+   نفس نمط "تظليل بصري أثناء التصفح + دخول وضع تحرير صريح فقط بزر OK" المُثبت
+   من إصلاح علّة "الريموت ميت" بمشروع سابق: أبدًا ما ننادي .focus() حقيقي على
+   حقل إلا من ضغطة OK مباشرة، لا من مجرّد تنقّل بالريموت. */
+const LOGIN = { idx:0, editing:false, busy:false };
+function loginControls(){ return [$('lf_server'), $('lf_user'), $('lf_pass'), $('lf_submit')]; }
+function loginFocusApply(){
+  clearFoc();
+  const list=loginControls();
+  if(LOGIN.idx>=list.length) LOGIN.idx=list.length-1;
+  if(LOGIN.idx<0) LOGIN.idx=0;
+  const el=list[LOGIN.idx]; if(el) el.classList.add('foc');
+}
+function loginEnterEdit(el){
+  LOGIN.editing=true; el.classList.remove('foc'); el.focus();
+  try{ if(window.Native && window.Native.showKeyboard) window.Native.showKeyboard(); }catch(e){}
+}
+function loginExitEdit(){
+  const ae=document.activeElement;
+  if(ae && ae.tagName==='INPUT') ae.blur();
+  LOGIN.editing=false;
+  try{ if(window.Native && window.Native.hideKeyboard) window.Native.hideKeyboard(); }catch(e){}
+  loginFocusApply();
+}
+function setLoginStatus(msg, kind){
+  const el=$('login_status'); if(!el) return;
+  el.textContent=msg||''; el.className='login_status'+(kind?(' '+kind):'');
+}
+function showLogin(opts){
+  opts=opts||{};
+  screen='login'; LOGIN.idx=0; LOGIN.editing=false;
+  $('login').classList.remove('off');
+  $('lf_server').value=opts.server||'';
+  $('lf_user').value=opts.username||'';
+  $('lf_pass').value='';
+  setLoginStatus(opts.msg||'', opts.msg?'err':'');
+  loginFocusApply();
+}
+function hideLogin(){ $('login').classList.add('off'); }
+
+async function doLogin(){
+  if(LOGIN.busy) return;
+  const server=$('lf_server').value.trim();
+  const user=$('lf_user').value.trim();
+  const pass=$('lf_pass').value;
+  if(!server || !user || !pass){ setLoginStatus('Please fill in all fields','err'); return; }
+  LOGIN.busy=true; setLoginStatus('Connecting…','');
+  try{
+    const creds={server, username:user, password:pass};
+    const info=await Xtream.auth(creds);
+    if(!info || !info.user_info || Number(info.user_info.auth)!==1){
+      setLoginStatus('Invalid username or password','err'); LOGIN.busy=false; return;
+    }
+    if(info.user_info.status && info.user_info.status!=='Active'){
+      setLoginStatus('Account status: '+info.user_info.status,'err'); LOGIN.busy=false; return;
+    }
+    CredsStore.save(creds);
+    AccountInfo.save(info.user_info);
+    hideLogin(); screen='home'; focusNav();
+    toast('Logged in — subscription expires '+AccountInfo.expiryLabel());
+    loadCatalog(creds);
+  }catch(err){
+    setLoginStatus('Connection failed: '+(err && err.message ? err.message : 'network error'), 'err');
+  }
+  LOGIN.busy=false;
+}
+
+function handleLoginKey(e, K){
+  if(LOGIN.editing){
+    if(isBackKey(e)){ e.preventDefault(); loginExitEdit(); }
+    return;
+  }
+  if(isBackKey(e)) return;
+  const list=loginControls();
+  if(K.K_UP){ LOGIN.idx=Math.max(0,LOGIN.idx-1); loginFocusApply(); }
+  else if(K.K_DOWN){ LOGIN.idx=Math.min(list.length-1,LOGIN.idx+1); loginFocusApply(); }
+  else if(K.K_OK){
+    const el=list[LOGIN.idx]; if(!el) return;
+    if(el.tagName==='INPUT') loginEnterEdit(el); else doLogin();
+  }
+}
+['lf_server','lf_user','lf_pass'].forEach((id,i)=>{
+  const el=$(id); if(!el) return;
+  el.addEventListener('focus', ()=>{ LOGIN.idx=i; LOGIN.editing=true; });
+});
+(function(){ const b=$('lf_submit'); if(b) b.addEventListener('click', doLogin); })();
+
 /* ---------------- تجاوز ترجمة WebView لمفاتيح الريموت (من Kotlin) ----------------
    نفس الآلية المثبتة بمشاريع سابقة، مكتوبة من جديد: نبني KeyboardEvent بأنفسنا
    من كود أندرويد الخام ونبعته لـdocument مباشرة، متجاوزين ترجمة WebView
@@ -808,13 +1154,35 @@ window.onNativeNavKey = function(androidKeyCode, action){
   }catch(e){}
 };
 
-/* ---------------- نقطة البداية ---------------- */
-applySectionsToSidebar();
-renderRows();
-focusNav();
-startHeroRotation();
+/* ---------------- نقطة البداية ----------------
+   لو في بيانات دخول محفوظة: نفتح الهوم فورًا بالبيانات التجريبية (ما نوقف
+   الواجهة بانتظار الشبكة)، ونتحقق من صلاحية الحساب + نجلب الكتالوج الحقيقي
+   بالخلفية. لو ما في بيانات محفوظة، أو انتهت صلاحيتها: شاشة تسجيل الدخول. */
+function boot(){
+  applySectionsToSidebar();
+  renderRows();
+  const creds=CredsStore.load();
+  if(creds && creds.server && creds.username && creds.password){
+    screen='home'; hideLogin(); focusNav(); startHeroRotation();
+    Xtream.auth(creds).then(info=>{
+      if(info && info.user_info && Number(info.user_info.auth)===1){
+        AccountInfo.save(info.user_info);
+        loadCatalog(creds);
+      } else if(screen==='home'){
+        showLogin({server:creds.server, username:creds.username, msg:'Your session has expired — please log in again'});
+      }
+    }).catch(()=>{ /* لا اتصال متاح هلأ — نكمل بما هو محفوظ، ما نكسّر الواجهة */ });
+  } else {
+    showLogin();
+  }
+}
+boot();
 
 window.onNativeBackKey = function(){
+  if(screen==='login'){
+    if(LOGIN.editing){ loginExitEdit(); return true; }
+    return false;
+  }
   if(screen==='detail'){ closeDetail(); return true; }
   if(screen==='settings'){
     if(SET.zone==='pin'){ SET.cat='lock'; SET.zone='content'; SET.contentFoc=0; renderSetContent(); focusSetContent(); return true; }
