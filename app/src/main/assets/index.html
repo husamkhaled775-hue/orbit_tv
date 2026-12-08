@@ -2054,7 +2054,21 @@ function exitFullscreenPlayback(){
    الحالي + شريط تقدّم + البرنامج التالي، تقعد كطبقة شفافة فوق فيديو
    حقيقي يشتغل بالخلفية (PlayerView جوا MainActivity.kt، تحت WebView).
    ============================================================ */
-const LIVEOVERLAY = { item:null, fromScreen:'home', state:'idle', errorMsg:null };
+const LIVEOVERLAY = { item:null, fromScreen:'home', state:'idle', errorMsg:null, bufferTimer:null };
+// لو ضل الرابط "Buffering" أكتر من هيك بدون أي رد من المشغل (لا نجاح ولا
+// onPlayerError) — يعني الطلب "علّق" بالشبكة بدل ما يفشل بوضوح — نعتبرها
+// حالة خطأ ونعرض رسالة واضحة، بدل ما يضل الشريط معلّق 0:00/0:00 للأبد
+// (هاي بالضبط النقطة التالتة من طلب المستخدم).
+const PLAYER_BUFFER_TIMEOUT_MS = 20000;
+function armBufferTimeout(state, onTimeout){
+  clearBufferTimeout(state);
+  state.bufferTimer = setTimeout(()=>{
+    if(state.state==='buffering'){ onTimeout(); }
+  }, PLAYER_BUFFER_TIMEOUT_MS);
+}
+function clearBufferTimeout(state){
+  if(state.bufferTimer){ clearTimeout(state.bufferTimer); state.bufferTimer=null; }
+}
 function openLiveOverlay(item){
   // نفس مبدأ DET.fromScreen: المعاينة ممكن تُفتح من شاشة التفاصيل (زر Play)
   // أو من دليل البرامج الشبكي (يرجع لـ'browse' أصلًا قبل ما يفتحها) — نرجع
@@ -2072,11 +2086,19 @@ function openLiveOverlay(item){
   const url=buildStreamUrl(creds, item.xtream);
   if(!url){ toast('Log in first'); closeLiveOverlay(); return; }
   try{
-    if(window.Native && window.Native.startPlayback) window.Native.startPlayback(url);
+    if(window.Native && window.Native.startPlayback){
+      window.Native.startPlayback(url);
+      armBufferTimeout(LIVEOVERLAY, ()=>{
+        LIVEOVERLAY.state='error';
+        LIVEOVERLAY.errorMsg='Connection is slow or the server is not responding — check your internet or subscription';
+        renderLiveOverlay();
+      });
+    }
     else { LIVEOVERLAY.state='nopreview'; renderLiveOverlay(); }
   }catch(e){ LIVEOVERLAY.state='error'; LIVEOVERLAY.errorMsg=String(e); renderLiveOverlay(); }
 }
 function closeLiveOverlay(){
+  clearBufferTimeout(LIVEOVERLAY);
   try{ if(window.Native && window.Native.stopPlayback) window.Native.stopPlayback(); }catch(e){}
   $('liveoverlay').classList.add('off');
   exitFullscreenPlayback();
@@ -2113,7 +2135,7 @@ function handleLiveOverlayKey(e){
    شاشة تشغيل الأفلام/المسلسلات (VOD Player) — نفس مبدأ #liveoverlay
    تمامًا، بس مع شريط تقدّم زمني حقيقي وتحكم Seek (مو بث مباشر)
    ============================================================ */
-const PLAYER = { item:null, fromScreen:'home', state:'idle', errorMsg:null, posMs:0, durMs:0 };
+const PLAYER = { item:null, fromScreen:'home', state:'idle', errorMsg:null, posMs:0, durMs:0, bufferTimer:null };
 function openPlayer(item){
   const creds=CredsStore.load();
   const url=buildStreamUrl(creds, item.xtream);
@@ -2126,11 +2148,19 @@ function openPlayer(item){
   $('player').classList.remove('off');
   renderPlayer();
   try{
-    if(window.Native && window.Native.startPlayback) window.Native.startPlayback(url);
+    if(window.Native && window.Native.startPlayback){
+      window.Native.startPlayback(url);
+      armBufferTimeout(PLAYER, ()=>{
+        PLAYER.state='error';
+        PLAYER.errorMsg='Connection is slow or the server is not responding — check your internet or subscription';
+        renderPlayer();
+      });
+    }
     else { PLAYER.state='nopreview'; renderPlayer(); }
   }catch(e){ PLAYER.state='error'; PLAYER.errorMsg=String(e); renderPlayer(); }
 }
 function closePlayer(){
+  clearBufferTimeout(PLAYER);
   try{ if(window.Native && window.Native.stopPlayback) window.Native.stopPlayback(); }catch(e){}
   $('player').classList.add('off');
   exitFullscreenPlayback();
@@ -2168,9 +2198,13 @@ function handlePlayerKey(e, K){
 // بالمشغّل — نفس أسلوب window.onCatalogImportDone/onEpgImportDone الموجود
 // أصلًا، منطق موحّد عبر كل التطبيق لتواصل Kotlin->JS
 window.onPlayerState = function(state, errorMsg, posMs, durMs){
+  // أي رد فعلي من المشغل (غير 'buffering') يلغي مؤقّت الانتظار — الرابط
+  // استجاب (حتى لو بخطأ)، فما في داعي لرسالة "تأخر الاتصال" الاحتياطية
   if(screen==='liveoverlay'){
+    if(state!=='buffering') clearBufferTimeout(LIVEOVERLAY);
     LIVEOVERLAY.state=state; LIVEOVERLAY.errorMsg=errorMsg; renderLiveOverlay();
   } else if(screen==='player'){
+    if(state!=='buffering') clearBufferTimeout(PLAYER);
     PLAYER.state=state; PLAYER.errorMsg=errorMsg; PLAYER.posMs=posMs||0; PLAYER.durMs=durMs||0; renderPlayer();
   }
 };
