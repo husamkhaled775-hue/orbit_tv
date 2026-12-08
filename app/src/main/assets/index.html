@@ -18,7 +18,24 @@
     --bg:#000000; --txt-dim:rgba(255,255,255,.7); --pill:rgba(255,255,255,.13);
   }
   *{box-sizing:border-box}
-  html,body{margin:0;padding:0;width:100%;height:100%;background:var(--bg);color:var(--txt);
+  /* حرج جدًا — هاد كان السبب الحقيقي الوحيد وراء كل "الشاشة السودا" طول هاي
+     الجلسة كاملها: الخلفية (background:var(--bg)) كانت مطبّقة على <html>
+     نفسه (الجذر)، مش بس <body>. حسب مواصفة CSS الرسمية (background
+     propagation)، إذا عنصر <html> عنده خلفية صريحة (حتى لو نفس قيمة body)،
+     هاي الخلفية هي يلي بترسم "الكانفاس" (الخلفية الحقيقية لكامل الصفحة)
+     دايمًا — بغض النظر تمامًا عن خلفية <body> نفسها. يعني كل محاولاتنا
+     السابقة لتصفير خلفية body وقت التشغيل (body.player-active{background:
+     transparent}) ما كانت تأثر على أي شي فعليًا: الكانفاس كان يضل يرسم
+     --bg السوليد (أسود #000000 بالثيم الافتراضي) فوق الفيديو الحقيقي تحته،
+     بغض النظر عن نوع الـSurface أو شفافية WebView أو إعداد النافذة — وكانت
+     الشاشة "السودا" يلي شفناها بكل فيديو/سكرين شوت هي حرفيًا لون الخلفية
+     العادي للتطبيق، مش غياب فعلي لأي رسم فيديو. الحل: لا نحط background
+     على <html> إطلاقًا — نخليه فاضي، وبالحالة هاي حسب نفس المواصفة، خلفية
+     <body> (اللي هي يلي فعلاً بنتحكم فيها بـbody.player-active) هي يلي
+     رح تنتشر للكانفاس تلقائيًا، فلما تصير شفافة وقت التشغيل، الكانفاس
+     كله بيصير شفاف فعليًا وبيبين الفيديو الحقيقي تحته أخيرًا. */
+  html{margin:0;padding:0;width:100%;height:100%;overflow:hidden}
+  body{margin:0;padding:0;width:100%;height:100%;background:var(--bg);color:var(--txt);
     font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overflow:hidden;
     -webkit-tap-highlight-color:transparent}
 
