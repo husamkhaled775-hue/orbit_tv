@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.graphics.Color
+import android.graphics.PixelFormat
 import android.net.Uri
 import android.os.Bundle
 import android.view.Gravity
@@ -217,6 +218,15 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        // حرج: بدون هاد السطر، نافذة النشاط (Window) نفسها بتضل تستخدم تهيئة
+        // بكسل غير شفافة (opaque) افتراضيًا على مستوى النظام — يعني حتى لو
+        // WebView.setBackgroundColor(TRANSPARENT) و<body> نفسه صاروا شفافين
+        // (CSS)، الـcompositing الحقيقي بين طبقة WebView وطبقة PlayerView
+        // تحتها (Surface/TextureView منفصل) ما بيصير صح على مستوى النافذة
+        // إلا إذا صرّحنا للنظام إنه النافذة نفسها تدعم قناة شفافية (alpha)
+        // فعليًا. هاد قيد أندرويد حقيقي موثّق (مش اختيار تصميم) بالذات
+        // بمعمارية "WebView شفاف فوق فيديو أصلي بنفس النافذة" متل عندنا.
+        window.setFormat(PixelFormat.TRANSLUCENT)
 
         web = WebView(this)
         web.isFocusable = true
