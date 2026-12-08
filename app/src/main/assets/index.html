@@ -9,6 +9,14 @@
     --bg:#0b0c10; --txt:#fff; --txt-dim:rgba(255,255,255,.6);
     --accent:#ff5a1f; --accent2:#ffb27a; --pill:rgba(255,255,255,.08);
   }
+  /* ---------------- Theme & Appearance: أوضاع العرض ----------------
+     "Dark Slate" هو الافتراضي (قيم :root فوق). "OLED Black" خلفية
+     سوداء خالصة (#000) توفّر طاقة الشاشات OLED وتعطي تباين أعلى
+     ومريح أكثر من مسافة المشاهدة على شاشة تلفاز — بس نفس بنية
+     المتغيّرات، فكل مكان بالتطبيق يتبدّل تلقائيًا بدون أي تغيير إضافي. */
+  :root[data-theme="oled"]{
+    --bg:#000000; --txt-dim:rgba(255,255,255,.7); --pill:rgba(255,255,255,.13);
+  }
   *{box-sizing:border-box}
   html,body{margin:0;padding:0;width:100%;height:100%;background:var(--bg);color:var(--txt);
     font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overflow:hidden;
@@ -16,7 +24,7 @@
 
   /* ---------------- الشريط الجانبي (نظام Plex: شريط أيقونات مطوي، يتمدد
      ويُظهر التسميات فقط لما يكون التركيز عليه) ---------------- */
-  #nav{position:absolute;top:0;left:0;bottom:0;z-index:50;display:flex;flex-direction:column;
+  #nav{position:absolute;top:0;inset-inline-start:0;bottom:0;z-index:50;display:flex;flex-direction:column;
     align-items:flex-start;gap:6px;padding:26px 14px;width:76px;overflow:hidden;
     background:linear-gradient(90deg,rgba(0,0,0,.85) 0%,rgba(0,0,0,.55) 70%,transparent 100%);
     transition:width .18s ease}
@@ -30,7 +38,16 @@
   .navbtn.foc{background:var(--pill);color:var(--txt)}
   .navbtn.active{color:var(--accent)}
   .navbtn.active.foc{background:rgba(255,90,31,.16)}
+  .navbtn.active.foc{background:color-mix(in srgb, var(--accent) 16%, transparent)}
   .navbtn.hidden-section{display:none}
+  /* ---------------- التركيز والهوية (Focus & Accent) ----------------
+     توهّج إضافي (progressive enhancement) فوق كل حالة تركيز موجودة
+     أصلًا — ما بيبدّل أي قاعدة قديمة، بس بيوضّح حدود العنصر النشط أكثر
+     من مسافة الريموت، ويتبع لون التمييز (Accent) المختار مباشرة. */
+  .navbtn.foc,.set_cat.foc,.srow.foc{box-shadow:inset 0 0 0 2px var(--accent)}
+  .navbtn.foc,.set_cat.foc,.srow.foc{box-shadow:inset 0 0 0 2px color-mix(in srgb, var(--accent) 70%, transparent)}
+  .card.foc .poster,.gcard.foc .gposter,.epcard.foc .epthumb{box-shadow:0 4px 14px rgba(0,0,0,.4),0 0 0 2px var(--accent)}
+  .card.foc .poster,.gcard.foc .gposter,.epcard.foc .epthumb{box-shadow:0 4px 14px rgba(0,0,0,.4),0 0 0 2px var(--accent),0 0 18px 2px color-mix(in srgb, var(--accent) 40%, transparent)}
 
   /* ---------------- البانر الرئيسي (Hero) ---------------- */
   #hero{position:relative;width:100%;height:56vh;min-height:360px;overflow:hidden;flex-shrink:0}
@@ -40,7 +57,7 @@
   #hero .hgrad{position:absolute;inset:0;
     background:linear-gradient(0deg,var(--bg) 0%,rgba(11,12,16,.2) 55%,rgba(11,12,16,.55) 100%),
     linear-gradient(90deg,rgba(11,12,16,.85) 0%,rgba(11,12,16,.25) 45%,transparent 75%)}
-  #hero .hinfo{position:absolute;left:104px;bottom:38px;max-width:640px;z-index:2}
+  #hero .hinfo{position:absolute;inset-inline-start:104px;bottom:38px;max-width:640px;z-index:2}
   #hero .htitle{font-size:42px;font-weight:800;letter-spacing:.5px;line-height:1.05;
     text-shadow:0 2px 10px rgba(0,0,0,.6);margin-bottom:10px}
   #hero .hmeta{display:flex;align-items:center;gap:10px;font-size:14px;color:var(--txt-dim);
@@ -50,7 +67,7 @@
   #hero .hgenre{font-size:14px;color:var(--accent2);font-weight:600;margin-bottom:8px}
   #hero .hdesc{font-size:15px;line-height:1.5;color:rgba(255,255,255,.85);
     display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
-  #hero .hdots{position:absolute;left:104px;bottom:14px;z-index:2;display:flex;gap:6px}
+  #hero .hdots{position:absolute;inset-inline-start:104px;bottom:14px;z-index:2;display:flex;gap:6px}
   #hero .hdots i{width:7px;height:7px;border-radius:50%;background:rgba(255,255,255,.3);
     display:inline-block;font-style:normal}
   #hero .hdots i.on{background:var(--accent)}
@@ -58,8 +75,8 @@
   /* ---------------- صفوف البوسترات ---------------- */
   #rows{position:relative;z-index:1;padding-top:18px;padding-bottom:40px}
   .row{margin-bottom:26px}
-  .row .rhead{padding:0 40px 0 104px;font-size:17px;font-weight:700;margin-bottom:10px}
-  .row .rscroll{display:flex;gap:14px;padding:0 40px 10px 104px;overflow:visible}
+  .row .rhead{padding-block:0;padding-inline:104px 40px;font-size:17px;font-weight:700;margin-bottom:10px}
+  .row .rscroll{display:flex;gap:14px;padding-inline:104px 40px;padding-block:0 10px;overflow:visible}
   .card{flex-shrink:0;width:168px;cursor:pointer;transform:scale(1);transition:transform .15s ease}
   .card .poster{width:168px;height:94px;border-radius:8px;position:relative;overflow:hidden;
     box-shadow:0 4px 14px rgba(0,0,0,.4);display:flex;align-items:flex-end;padding:8px;
@@ -76,7 +93,7 @@
   /* ---------------- شاشة الإعدادات ---------------- */
   #settings{position:fixed;inset:0;z-index:200;display:flex;background:var(--bg)}
   #settings.off{display:none}
-  #set_side{width:280px;flex-shrink:0;padding:36px 0;border-right:1px solid rgba(255,255,255,.08);
+  #set_side{width:280px;flex-shrink:0;padding:36px 0;border-inline-end:1px solid rgba(255,255,255,.08);
     overflow-y:auto}
   .set_cat{padding:14px 30px;font-size:15px;color:var(--txt-dim);display:flex;align-items:center;gap:12px}
   .set_cat svg{width:19px;height:19px;flex-shrink:0}
@@ -94,9 +111,9 @@
   .toggle{width:42px;height:23px;border-radius:12px;background:rgba(255,255,255,.15);
     position:relative;flex-shrink:0}
   .toggle.on{background:var(--accent)}
-  .toggle i{position:absolute;top:2px;left:2px;width:19px;height:19px;border-radius:50%;
-    background:#fff;transition:left .15s ease;font-style:normal}
-  .toggle.on i{left:21px}
+  .toggle i{position:absolute;top:2px;inset-inline-start:2px;width:19px;height:19px;border-radius:50%;
+    background:#fff;transition:inset-inline-start .15s ease;font-style:normal}
+  .toggle.on i{inset-inline-start:21px}
   .subcolor{width:18px;height:18px;border-radius:50%;border:2px solid rgba(255,255,255,.4)}
 
   .pinpad{display:grid;grid-template-columns:repeat(3,74px);gap:14px;margin-top:10px}
@@ -159,14 +176,14 @@
      عنصر واجهة لكل الكتالوج دفعة وحدة حتى لو وصل 300 ألف عنصر. */
   #browse{position:fixed;inset:0;z-index:230;background:var(--bg);display:flex;flex-direction:column}
   #browse.off{display:none}
-  .browse_head{display:flex;align-items:center;gap:24px;padding:28px 40px 14px 104px;flex-shrink:0}
+  .browse_head{display:flex;align-items:center;gap:24px;padding-inline:104px 40px;padding-block:28px 14px;flex-shrink:0}
   .browse_title{font-size:24px;font-weight:800}
   .browse_search{flex:1;max-width:360px}
   .browse_search input{width:100%;height:42px;border-radius:21px;border:2px solid transparent;
     background:rgba(255,255,255,.08);color:#fff;font-size:14px;padding:0 18px;outline:none;font-family:inherit}
   .browse_search input.foc{border-color:var(--accent)}
-  .browse_status{padding:0 40px 12px 104px;font-size:13px;color:var(--txt-dim);flex-shrink:0}
-  .browse_scroll{flex:1;overflow-y:auto;padding:0 40px 40px 104px}
+  .browse_status{padding-inline:104px 40px;padding-block:0 12px;font-size:13px;color:var(--txt-dim);flex-shrink:0}
+  .browse_scroll{flex:1;overflow-y:auto;padding-inline:104px 40px;padding-block:0 40px}
   .browse_grid{display:grid;grid-template-columns:repeat(6,1fr);gap:16px}
   .gcard{cursor:pointer}
   .gcard .gposter{width:100%;aspect-ratio:16/9;border-radius:8px;box-shadow:0 4px 14px rgba(0,0,0,.4);
@@ -426,9 +443,14 @@ function isBackKey(e){ return e.key==='Backspace'||e.key==='Escape'||e.keyCode==
 
 document.addEventListener('keydown', function(e){
   const kc=e.keyCode;
-  const K_LEFT=e.key==='ArrowLeft'||kc===37, K_RIGHT=e.key==='ArrowRight'||kc===39;
+  let K_LEFT=e.key==='ArrowLeft'||kc===37, K_RIGHT=e.key==='ArrowRight'||kc===39;
   const K_UP=e.key==='ArrowUp'||kc===38, K_DOWN=e.key==='ArrowDown'||kc===40;
   const K_OK=e.key==='Enter'||kc===13||kc===23||kc===66;
+  // تصحيح مركزي لمعنى اليمين/اليسار بالريموت تحت RTL: نبدّل القيمتين
+  // مرة وحدة هون فقط، فكل دوال التنقل (الصفحة الرئيسية، التصفّح، الإعدادات،
+  // التفاصيل، لوحة PIN) ترث سلوك "يمين فعلي = يمين بصري" تلقائيًا من دون
+  // ما نلمس منطق أي وحدة منهم.
+  if(document.documentElement.getAttribute('dir')==='rtl'){ const tmp=K_LEFT; K_LEFT=K_RIGHT; K_RIGHT=tmp; }
 
   if(screen==='login'){ handleLoginKey(e, {K_LEFT,K_RIGHT,K_UP,K_DOWN,K_OK}); return; }
   if(screen==='browse'){ handleBrowseKey(e, {K_LEFT,K_RIGHT,K_UP,K_DOWN,K_OK}); return; }
@@ -472,7 +494,8 @@ const SettingsStore = {
         {id:'series',name:'Series',show:true}, {id:'sports',name:'Sports',show:true}
       ],
       profiles:[{id:'p1',name:'Profile 1'}], activeProfile:'p1',
-      pin:'', pinLockEnabled:false, skipIntro:false
+      pin:'', pinLockEnabled:false, skipIntro:false,
+      theme:'slate', accentPreset:'ember', dir:'ltr'
     };
   },
   load(){
@@ -502,10 +525,35 @@ const SET_CATS = [
   {id:'player', name:'Player Settings', icon:'<path d="M5 3l16 9-16 9V3z"/>'},
   {id:'sections', name:'Sections', icon:'<path d="M4 6h16M4 12h16M4 18h10"/>'},
   {id:'profiles', name:'Profiles', icon:'<circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 4-6 8-6s8 2 8 6"/>'},
+  {id:'appearance', name:'Appearance', icon:'<path d="M4 7h10M4 12h16M4 17h7"/><circle cx="17" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>'},
   {id:'lock', name:'Parental Lock', icon:'<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/>'},
   {id:'network', name:'Network', icon:'<path d="M5 12a7 7 0 0114 0"/><path d="M8.5 15a3.5 3.5 0 017 0"/><circle cx="12" cy="18" r="1"/>'},
   {id:'account', name:'Account', icon:'<circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 4-6 8-6s8 2 8 6"/>'}
 ];
+
+/* ---------------- Theme & Appearance ----------------
+   أوضاع العرض (OLED Black / Dark Slate) عبر data-theme على <html>،
+   لون التمييز (Accent) كمتغيّرات CSS تتبدّل فورًا (بدون تحديث تطبيق)،
+   واتجاه الواجهة (RTL/LTR) عبر dir على <html> — كل شي محفوظ محليًا
+   بـSettingsStore ويترجّع تلقائيًا عند فتح التطبيق من جديد. */
+const ACCENT_PRESETS = [
+  {id:'ember',  name:'Ember',       a:'#ff5a1f', a2:'#ffb27a'},
+  {id:'ocean',  name:'Ocean Blue',  a:'#2f9bff', a2:'#9cd2ff'},
+  {id:'forest', name:'Forest Green',a:'#35c76a', a2:'#a6e8bf'},
+  {id:'royal',  name:'Royal Purple',a:'#9b5cff', a2:'#d2b8ff'},
+  {id:'crimson',name:'Crimson',     a:'#ff3b5c', a2:'#ffb0bd'},
+  {id:'gold',   name:'Winter Gold', a:'#e0b33c', a2:'#f6dda0'}
+];
+function accentPresetById(id){ return ACCENT_PRESETS.find(p=>p.id===id) || ACCENT_PRESETS[0]; }
+function applyAppearanceFromSettings(){
+  const s = SettingsStore.load();
+  const root = document.documentElement;
+  root.setAttribute('data-theme', s.theme==='oled' ? 'oled' : 'slate');
+  const preset = accentPresetById(s.accentPreset);
+  root.style.setProperty('--accent', preset.a);
+  root.style.setProperty('--accent2', preset.a2);
+  root.setAttribute('dir', s.dir==='rtl' ? 'rtl' : 'ltr');
+}
 
 function renderSetSide(){
   $('set_side').innerHTML = SET_CATS.map((c,i)=>
@@ -708,9 +756,30 @@ function renderSetContent(){
   if(SET.cat==='player') renderPlayerSettings();
   else if(SET.cat==='sections') renderSectionsSettings();
   else if(SET.cat==='profiles') renderProfilesSettings();
+  else if(SET.cat==='appearance') renderAppearanceSettings();
   else if(SET.cat==='lock') renderLockSettings();
   else if(SET.cat==='network') renderNetworkSettings();
   else if(SET.cat==='account') renderAccountSettings();
+}
+
+/* ---------------- Appearance (Theme & Accent & RTL/LTR) ---------------- */
+function renderAppearanceSettings(){
+  const s = SettingsStore.load();
+  const wrap=$('set_content'); wrap.innerHTML='<h2>Appearance</h2>';
+  const preset = accentPresetById(s.accentPreset);
+  wrap.appendChild(srow('Display mode', 'OLED Black saves power and gives higher contrast on TV screens',
+    s.theme==='oled'?'OLED Black':'Dark Slate',
+    ()=>{ const nt=s.theme==='oled'?'slate':'oled'; SettingsStore.set({theme:nt}); applyAppearanceFromSettings(); renderSetContent(); focusSetContent(); }
+  ));
+  wrap.appendChild(srow('Accent color', 'The highlight color used for focus and active elements',
+    `<span class="subcolor" style="background:${preset.a};border-color:${preset.a}"></span>${preset.name}`,
+    ()=>{ const i=(ACCENT_PRESETS.findIndex(p=>p.id===s.accentPreset)+1)%ACCENT_PRESETS.length; SettingsStore.set({accentPreset:ACCENT_PRESETS[i].id}); applyAppearanceFromSettings(); renderSetContent(); focusSetContent(); },
+    (dir)=>{ let i=ACCENT_PRESETS.findIndex(p=>p.id===s.accentPreset)+dir; if(i<0)i=ACCENT_PRESETS.length-1; if(i>=ACCENT_PRESETS.length)i=0; SettingsStore.set({accentPreset:ACCENT_PRESETS[i].id}); applyAppearanceFromSettings(); renderSetContent(); focusSetContent(); }
+  ));
+  wrap.appendChild(srow('Text direction', 'Right-to-left layout for Arabic and other RTL languages',
+    s.dir==='rtl'?'RTL (right-to-left)':'LTR (left-to-right)',
+    ()=>{ const nd=s.dir==='rtl'?'ltr':'rtl'; SettingsStore.set({dir:nd}); applyAppearanceFromSettings(); renderSetContent(); focusSetContent(); }
+  ));
 }
 
 /* ---------------- Account (Xtream login info) ---------------- */
@@ -1391,6 +1460,7 @@ window.onNativeNavKey = function(androidKeyCode, action){
    الواجهة بانتظار الشبكة)، ونتحقق من صلاحية الحساب + نجلب الكتالوج الحقيقي
    بالخلفية. لو ما في بيانات محفوظة، أو انتهت صلاحيتها: شاشة تسجيل الدخول. */
 function boot(){
+  applyAppearanceFromSettings();
   applySectionsToSidebar();
   renderRows();
   const creds=CredsStore.load();
