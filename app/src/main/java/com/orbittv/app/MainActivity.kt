@@ -169,6 +169,15 @@ class MainActivity : Activity() {
         }
         web.addJavascriptInterface(Bridge(), "Native")
         web.loadUrl("file:///android_asset/index.html")
+
+        // نطلب تركيز WebView فورًا عند الإقلاع (مش بس عند أول ضغطة ريموت
+        // بـdispatchKeyEvent تحت) — على بعض أجهزة أندرويد TV/صناديق IPTV ما
+        // كان نظام التركيز (Focus) يستقر تلقائيًا على WebView لحالها بعد
+        // setContentView، فأول تفاعل (حتى لو ريموت) كان أحيانًا ما يوصل فعليًا
+        // غير بعد لمسة فأرة/شاشة تُثبّت التركيز يدويًا. هاد قيد حقيقي بمنصّة
+        // أندرويد (مش كل الأجهزة بتسلك نفس السلوك)، فنطلب التركيز صراحة هون
+        // كخطوة احترازية إضافية فوق معالجة dispatchKeyEvent الموجودة أصلًا.
+        web.post { web.requestFocus() }
     }
 
     // ---------------- جسر الجافاسكربت (Native) ----------------
@@ -193,7 +202,16 @@ class MainActivity : Activity() {
                 try {
                     val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
                     web.requestFocus()
-                    imm.showSoftInput(web, android.view.inputmethod.InputMethodManager.SHOW_FORCED)
+                    // نأجّل إظهار لوحة المفاتيح خطوة واحدة (post) بعد requestFocus()
+                    // مباشرة: requestFocus() ما بيكتمل فوريًا دايمًا (محتاج تمريرة
+                    // تخطيط/Layout)، ولو ناديت showSoftInput() قبل ما يستقر التركيز
+                    // فعليًا جوا WebView، أندرويد ممكن يتجاهلها بصمت على بعض
+                    // الأجهزة — وهاد بالضبط السلوك اللي كان يخلي لوحة المفاتيح ما
+                    // تطلع إلا بعد لمسة فأرة/شاشة يدوية تجبر التركيز.
+                    web.post {
+                        try { imm.showSoftInput(web, android.view.inputmethod.InputMethodManager.SHOW_FORCED) }
+                        catch (ignored: Throwable) { }
+                    }
                 } catch (ignored: Throwable) { }
             }
         }

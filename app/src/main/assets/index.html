@@ -195,6 +195,7 @@
   .browse_status{padding-inline:104px 40px;padding-block:0 12px;font-size:13px;color:var(--txt-dim);flex-shrink:0}
   .browse_scroll{flex:1;overflow-y:auto;padding-inline:104px 40px;padding-block:0 40px}
   .browse_grid{display:grid;grid-template-columns:repeat(6,1fr);gap:16px}
+  .browse_empty{grid-column:1/-1;padding:60px 20px;text-align:center;color:var(--txt-dim);font-size:16px}
   .gcard{cursor:pointer}
   /* بوسترات الأفلام/المسلسلات داخل Browse: نفس نسبة 2:3 + CenterCrop */
   .gcard .gposter{width:100%;aspect-ratio:2/3;border-radius:8px;box-shadow:0 4px 14px rgba(0,0,0,.4);
@@ -1640,6 +1641,15 @@ function maybeLoadBrowseMore(){
 function renderBrowseGrid(){
   const grid=$('browse_grid'); if(!grid) return;
   grid.innerHTML='';
+  if(!BROWSE.importing && !BROWSE.items.length){
+    // رسالة واضحة بدل شبكة فاضية صامتة — هيك المستخدم يعرف أكيد إنه ما في
+    // عناصر راجعة فعليًا من السيرفر (مش مجرد تجمّد/خلل بالواجهة)
+    const msg = BROWSE.search
+      ? 'No results for "'+BROWSE.search+'"'
+      : 'No '+(BROWSE.type==='live'?'channels':BROWSE.type==='series'?'series':'movies')+' found on this server for this section';
+    grid.innerHTML = '<div class="browse_empty">'+msg+'</div>';
+    return;
+  }
   appendBrowseGridCards(BROWSE.items, 0);
 }
 // تحديث جزئي فعلي: يبني عناصر DOM بس للبطاقات الجديدة ويلحقها بالموجود،
