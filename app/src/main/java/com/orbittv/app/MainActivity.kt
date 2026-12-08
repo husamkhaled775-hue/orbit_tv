@@ -19,9 +19,14 @@ import android.widget.FrameLayout
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
+import android.os.Handler
+import android.os.Looper
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import java.io.ByteArrayInputStream
@@ -94,6 +99,30 @@ class MainActivity : Activity() {
     private lateinit var playerView: PlayerView
     private var playerRequestGen = 0
 
+    // نحدّث JS كل 500ms وقت التشغيل الفعلي فقط (مش بس عند كل حدث state من
+    // ExoPlayer) — من دونها شريط الوقت/التقدّم يضل "مجمّد" على آخر رقم وصل
+    // بحدث سابق لحد ما يصير حدث جديد (إيقاف مؤقت، Seek...)، حتى لو الفيديو
+    // فعليًا شغّال وبيتحرك — هاد بالضبط اللي لاحظناه بفيديو حقيقي من المستخدم:
+    // الوقت واقف على 0:00 رغم ظهور المدة الكاملة (يعني ExoPlayer وصل فعليًا
+    // لحالة جاهزة ومعروفة المدة، بس ما في تحديث دوري يعكس تقدّم التشغيل).
+    private val posTickHandler = Handler(Looper.getMainLooper())
+    private var posTickRunnable: Runnable? = null
+    private fun startPosTicker() {
+        stopPosTicker()
+        val r = object : Runnable {
+            override fun run() {
+                notifyPlayerState("playing", null)
+                posTickHandler.postDelayed(this, 500)
+            }
+        }
+        posTickRunnable = r
+        posTickHandler.postDelayed(r, 500)
+    }
+    private fun stopPosTicker() {
+        posTickRunnable?.let { posTickHandler.removeCallbacks(it) }
+        posTickRunnable = null
+    }
+
     private fun ensurePlayer(): ExoPlayer {
         exo?.let { return it }
         // setEnableDecoderFallback(true): لو فشل الـhardware decoder الافتراضي
@@ -102,7 +131,24 @@ class MainActivity : Activity() {
         // (software) بدل ما يفشل التشغيل كليًا بصمت أو برسالة خطأ غير واضحة.
         val renderersFactory = DefaultRenderersFactory(this)
             .setEnableDecoderFallback(true)
-        val p = ExoPlayer.Builder(this, renderersFactory).build()
+        // مهم جدًا: سيرفرات Xtream الحقيقية غالبًا وراها Cloudflare أو بروكسي
+        // عكسي بيفرض تحويل http->https (نفس بالضبط الملاحظة الموجودة بتعليق
+        // fetchRawStream بـCatalogImport.kt لطلبات الـAPI). بس هونيك كنا نلاحقه
+        // يدويًا بكود أندرويد أصلي؛ لرابط الفيديو نفسه كنا نسلّمه مباشرة
+        // لـExoPlayer بإعدادات الشبكة الافتراضية، واللي بالـDefault ما بتتابع
+        // أي تحويل بين http و https (allowCrossProtocolRedirects=false)،
+        // فالطلب يفشل بصمت أو يعلّق بلا نهاية. هاد سبب حقيقي محتمل جدًا
+        // لعلّة "صوت+صورة وما في شي عم يصير" اللي وصلت من جهاز حقيقي.
+        val httpFactory = DefaultHttpDataSource.Factory()
+            .setUserAgent("Mozilla/5.0 (Linux; Android) ORBITTV")
+            .setAllowCrossProtocolRedirects(true)
+            .setConnectTimeoutMs(15000)
+            .setReadTimeoutMs(15000)
+        val dataSourceFactory = DefaultDataSource.Factory(this, httpFactory)
+        val mediaSourceFactory = DefaultMediaSourceFactory(this).setDataSourceFactory(dataSourceFactory)
+        val p = ExoPlayer.Builder(this, renderersFactory)
+            .setMediaSourceFactory(mediaSourceFactory)
+            .build()
         playerView.player = p
         p.addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(state: Int) {
@@ -112,12 +158,15 @@ class MainActivity : Activity() {
                     Player.STATE_ENDED -> "ended"
                     else -> "idle"
                 }
+                if (s != "playing") stopPosTicker()
                 notifyPlayerState(s, null)
             }
             override fun onIsPlayingChanged(isPlaying: Boolean) {
-                if (isPlaying) notifyPlayerState("playing", null)
+                if (isPlaying) { startPosTicker(); notifyPlayerState("playing", null) }
+                else stopPosTicker()
             }
             override fun onPlayerError(error: PlaybackException) {
+                stopPosTicker()
                 notifyPlayerState("error", error.message ?: "Playback error")
             }
         })
@@ -419,6 +468,7 @@ class MainActivity : Activity() {
                 try {
                     playerRequestGen++
                     val myGen = playerRequestGen
+                    stopPosTicker()
                     val p = ensurePlayer()
                     p.stop()
                     p.clearMediaItems()
@@ -451,6 +501,7 @@ class MainActivity : Activity() {
         fun stopPlayback() {
             runOnUiThread {
                 playerRequestGen++
+                stopPosTicker()
                 try { exo?.stop(); exo?.clearMediaItems() } catch (ignored: Throwable) { }
             }
         }
@@ -554,6 +605,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        stopPosTicker()
         try { exo?.release() } catch (ignored: Throwable) { }
         exo = null
         super.onDestroy()
