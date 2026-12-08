@@ -190,15 +190,20 @@
      أفلام/مسلسلات) بدون تصفية جاهزة مسبقًا. لما تكون موجودة، تهجرة فتحة
      الـ104px المحجوزة أصلًا لشريط التنقل الرئيسي لهاي القائمة، والمحتوى
      يبلّش بفتحة أصغر لأنه صار بعد القائمة مباشرة مش بعد الشريط الرئيسي */
-  .browse_cats{width:280px;flex-shrink:0;overflow-y:auto;padding-inline:104px 14px;padding-block:28px 40px}
+  .browse_cats{width:320px;flex-shrink:0;overflow-y:auto;padding-inline:104px 14px;padding-block:28px 40px}
   .browse_body.with_cats .browse_head,
   .browse_body.with_cats .browse_status,
   .browse_body.with_cats .browse_scroll{padding-inline-start:28px}
-  .browse_catrow{display:flex;justify-content:space-between;align-items:center;gap:10px;
+  .browse_catrow{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;
     padding:11px 16px;border-radius:12px;margin-block-end:4px;color:var(--txt-dim);cursor:pointer;font-size:14px}
-  .browse_catrow .browse_catname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  /* اسم التصنيف الكامل — ما نقصّه بسطر وحدة (كان يقطع أول/أهم جزء من
+     الأسماء العربية الطويلة ويخلي أكتر من تصنيف يبيّن بنفس الذيل المكرّر
+     متل "فائقة الوضوح")، منسمح له يلف لسطرين بدل القص، وبـdir الصحيح
+     (يتحدد لكل اسم لحاله فوق بـisRtlText) حتى يتمحور صح يمين/يسار */
+  .browse_catname{flex:1;min-width:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;
+    overflow:hidden;white-space:normal;line-height:1.3;word-break:break-word}
   .browse_catrow.foc{background:var(--pill);color:#fff;box-shadow:inset 0 0 0 2px var(--accent)}
-  .browse_catcount{font-size:11.5px;opacity:.75;background:rgba(255,255,255,.1);padding:2px 9px;border-radius:10px;flex-shrink:0}
+  .browse_catcount{font-size:11.5px;opacity:.75;background:rgba(255,255,255,.1);padding:2px 9px;border-radius:10px;flex-shrink:0;margin-top:1px}
   .browse_head{display:flex;align-items:center;gap:24px;padding-inline:104px 40px;padding-block:28px 14px;flex-shrink:0}
   .browse_title{font-size:24px;font-weight:800}
   .browse_search{flex:1;max-width:360px}
@@ -257,7 +262,11 @@
   .lo_bar .lo_fill{height:100%;background:var(--accent)}
   .lo_next{font-size:13.5px;color:var(--txt-dim)}
   .lo_empty{font-size:14px;color:var(--txt-dim);font-style:italic}
-  .gcard .gname{margin-top:5px;font-size:11px;color:var(--txt-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  /* اسم القناة/الفيلم/المسلسل كامل (يشمل أي لاحقة جودة بالاسم نفسه متل FHD/
+     4K يحطها بعض المزوّدين) — سطرين بدل قص بسطر وحدة، ونفس منطق الـdir
+     الصحيح لكل اسم لحاله (راجع isRtlText) */
+  .gcard .gname{margin-top:5px;font-size:11px;color:var(--txt-dim);line-height:1.3;
+    display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;white-space:normal;word-break:break-word}
   /* سطر "البرنامج الحالي" تحت اسم القناة + شريط تقدّم زمني رفيع */
   .gepg{margin-top:2px;font-size:9.5px;color:var(--txt-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .gepg.none{opacity:.55;font-style:italic}
@@ -410,6 +419,12 @@ const LazyImg = {
 };
 // مصدر الصورة (poster) + لون الاحتياطي (bg) دائمًا سوا — الاحتياطي ظاهر
 // فورًا، والصورة الحقيقية (لو موجودة) تتحمّل بكسل لاحقًا عبر data-src
+// كشف سريع لنص عربي/عبري (أحرف RTL) — يُستخدم لإعطاء كل اسم قناة/فيلم/تصنيف
+// اتجاهه الصحيح (dir) بغض النظر عن اتجاه الواجهة العام (ltr/rtl بإعدادات
+// المظهر)، عشان القص بنقطتين (ellipsis) ومحاذاة النص يصيروا صح لكل عنصر
+// لحاله، مش موروثين من اتجاه الواجهة فقط — هيك اسم عربي طويل ما ينقص من
+// أول الكلمة المهمة ويضل يبيّن بس كلمة مكرّرة متل "فائقة الوضوح" بكل صف
+function isRtlText(s){ return /[֑-߿יִ-﷽ﹰ-ﻼ]/.test(s||''); }
 function lazyBgAttrs(it){
   // background-image (مش الاختزال background) عشان ما نصفّر background-size/
   // position المحدّدين على مستوى CSS (CenterCrop/FitCenter) — الاختزال
@@ -1628,7 +1643,7 @@ function renderBrowseShell(){
 function renderBrowseCatsList(){
   const el=$('browse_cats'); if(!el) return;
   el.innerHTML = BROWSE.catList.map((c,i)=>
-    `<div class="browse_catrow" data-i="${i}"><span class="browse_catname">${c.name}</span><span class="browse_catcount">${c.count.toLocaleString()}</span></div>`
+    `<div class="browse_catrow" data-i="${i}"><span class="browse_catname" dir="${isRtlText(c.name)?'rtl':'ltr'}">${c.name}</span><span class="browse_catcount">${c.count.toLocaleString()}</span></div>`
   ).join('');
   Array.from(el.querySelectorAll('.browse_catrow')).forEach((row,i)=>{
     row.addEventListener('click', ()=>{ clearTimeout(_browseCatApplyTimer); BROWSE.catIdx=i; BROWSE.zone='cats'; applyBrowseCat(); });
@@ -1756,7 +1771,7 @@ function appendBrowseGridCards(items, startIndex){
     const i=startIndex+offset;
     const c=document.createElement('div'); c.className='gcard kind-'+(it.kind||'movie'); c.dataset.i=i;
     const epgHtml = it.kind==='live' ? `<div class="gepg none" data-epg-ch="${it.epgChannelId||''}">—</div><div class="gepgbar"><div class="gepgfill" style="width:0%"></div></div>` : '';
-    c.innerHTML = `<div class="gposter" ${lazyBgAttrs(it)}></div><div class="gname">${it.name}</div>${epgHtml}`;
+    c.innerHTML = `<div class="gposter" ${lazyBgAttrs(it)}></div><div class="gname" dir="${isRtlText(it.name)?'rtl':'ltr'}">${it.name}</div>${epgHtml}`;
     c.addEventListener('click', ()=>{ BROWSE.idx=i; BROWSE.zone='grid'; focusBrowse(); openDetail(BROWSE.items[i]); });
     frag.appendChild(c);
   });
