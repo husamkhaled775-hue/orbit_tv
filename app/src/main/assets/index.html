@@ -182,7 +182,7 @@
   /* ---------------- شاشة تصفّح كتالوج ضخم (أفلام/مسلسلات/مباشر/رياضة) ----------------
      صفحات صغيرة فقط تُبنى بالـDOM (Pagination/Lazy Loading) — أبدًا ما نبني
      عنصر واجهة لكل الكتالوج دفعة وحدة حتى لو وصل 300 ألف عنصر. */
-  #browse{position:fixed;inset:0;z-index:230;background:var(--bg);display:flex;flex-direction:column}
+  #browse{position:fixed;inset:0;z-index:210;background:var(--bg);display:flex;flex-direction:column}
   #browse.off{display:none}
   .browse_head{display:flex;align-items:center;gap:24px;padding-inline:104px 40px;padding-block:28px 14px;flex-shrink:0}
   .browse_title{font-size:24px;font-weight:800}
@@ -473,6 +473,7 @@ function startHeroRotation(){
 }
 function pauseHeroRotation(){ clearInterval(heroTimer); heroTimer=null; }
 let heroFocusSyncT=null;
+let _backExitArmed=null; // مؤقّت نافذة "اضغط رجوع ثانية للخروج" عند جذر التطبيق
 function syncHeroToFocusedItem(it){
   clearTimeout(heroFocusSyncT);
   heroFocusSyncT=setTimeout(()=>{ renderHeroFor(it); }, 250);
@@ -511,7 +512,12 @@ function moveNav(dir){
 function moveRow(dir){
   let n=rowIdx+dir;
   if(n<0) n=0; if(n>homeRows.length-1) n=homeRows.length-1;
-  rowIdx=n; itemIdx=0; zone='row'; focusRowItem();
+  rowIdx=n; zone='row';
+  // حركة متوقعة: نحافظ على أقرب عمود محاذٍ (Nearest Neighbor) بين الصفوف
+  // المختلفة بالطول، بدل ما نصفّر الموضع لأول بطاقة بكل مرة
+  const row=homeRows[rowIdx];
+  if(row) itemIdx=Math.max(0, Math.min(itemIdx, row.items.length-1));
+  focusRowItem();
 }
 function moveItem(dir){
   const row=homeRows[rowIdx]; if(!row) return;
@@ -994,7 +1000,7 @@ const FavStore = {
   toggle(id){ let a=this.load(); a = a.includes(id) ? a.filter(x=>x!==id) : a.concat([id]); this.save(a); }
 };
 
-const DET = { item:null, zone:'actions', actionIdx:0, epIdx:0 };
+const DET = { item:null, zone:'actions', actionIdx:0, epIdx:0, fromScreen:'home' };
 
 function detailActions(item){
   const acts=[{id:'play', label:'▶ Play'}];
@@ -1008,6 +1014,10 @@ function detailActions(item){
 }
 
 function openDetail(item){
+  // نحفظ من وين انفتحت التفاصيل (الصفحة الرئيسية أو شاشة التصفّح) عشان
+  // الرجوع (Back) يرجع بالضبط لنفس الشاشة وموضع المؤشر، بدل ما يقفز
+  // دايمًا للصفحة الرئيسية حتى لو كنا أصلًا جوا Browse
+  DET.fromScreen = screen;
   screen='detail'; DET.item=item; DET.zone='actions'; DET.actionIdx=0; DET.epIdx=0;
   pauseHeroRotation();
   $('detail').classList.remove('off');
@@ -1015,7 +1025,9 @@ function openDetail(item){
   enrichDetailIfNeeded(item);
 }
 function closeDetail(){
-  screen='home'; $('detail').classList.add('off'); DET.item=null;
+  $('detail').classList.add('off'); DET.item=null;
+  if(DET.fromScreen==='browse'){ screen='browse'; focusBrowse(); return; }
+  screen='home';
   focusRowItem();
 }
 function renderDetail(){
@@ -1252,7 +1264,7 @@ window.onEpgImportDone = function(total, error){
   EpgStore.importing=false;
   if(!error) EpgStore.markImportedLocal();
   if(error){ /* نحافظ على آخر EPG مخزّن محليًا — ما نكسّر الواجهة */ }
-  else if(screen==='browse' && BROWSE.type==='live') renderBrowseGrid(); // حدّث البرنامج الحالي المعروض لو الشاشة مفتوحة فعليًا
+  else if(screen==='browse' && BROWSE.type==='live') applyEpgToGridCards(); // تحديث جزئي (نص/شريط فقط) — بدون إعادة بناء الشبكة
 };
 
 const SPORT_KEYWORDS = /sport|رياض/i;
@@ -1593,10 +1605,13 @@ window.onCatalogImportDone = function(type, total, error){
 
 function loadBrowsePage(reset){
   if(reset){ BROWSE.items=[]; BROWSE.offset=0; }
+  const prevLen=BROWSE.items.length;
   const page=nativeQueryCatalog(BROWSE.type, BROWSE.categoryIds, BROWSE.search, BROWSE.offset, BROWSE.limit).map(browseItemToCard);
   BROWSE.items = reset ? page : BROWSE.items.concat(page);
   BROWSE.offset += page.length;
-  renderBrowseGrid();
+  // إعادة بناء كاملة فقط أول تحميل/بحث جديد؛ التحميل الكسول اللاحق تحديث
+  // جزئي (البطاقات الجديدة فقط) — راجع التعليق فوق appendBrowseGridCards
+  if(reset) renderBrowseGrid(); else appendBrowseGridCards(page, prevLen);
   if(!BROWSE.importing){
     const shown = BROWSE.search
       ? nativeCatalogCount(BROWSE.type, BROWSE.categoryIds, BROWSE.search)
@@ -1604,21 +1619,44 @@ function loadBrowsePage(reset){
     setBrowseStatus(shown.toLocaleString()+' item'+(shown===1?'':'s')+(BROWSE.search?' matching "'+BROWSE.search+'"':''));
   }
 }
+// معالجة السرعة: ما نحمّل صفحة تالية أول ما نلمس حافة البيانات المحمّلة،
+// منستنى لحظة استقرار قصيرة بعد آخر ضغطة ريموت (debounce) — هيك المرور
+// السريع عبر القائمة ما بيطلق عشرات طلبات التحميل المتتالية. ولو المستخدم
+// غيّر الشاشة أو نوع/تصفية القائمة قبل ما يفوت الوقت، الطلب القديم يُلغى
+// (توليد/gen check) ولا يُطبَّق أبدًا على سياق تغيّر من تحته
+let _browseLoadMoreTimer=null, _browseLoadMoreGen=0;
 function maybeLoadBrowseMore(){
-  if(BROWSE.items.length - BROWSE.idx <= BROWSE_COLS*2 && BROWSE.items.length < BROWSE.total){
-    loadBrowsePage(false);
-  }
+  if(!(BROWSE.items.length - BROWSE.idx <= BROWSE_COLS*2 && BROWSE.items.length < BROWSE.total)) return;
+  clearTimeout(_browseLoadMoreTimer);
+  const myGen=++_browseLoadMoreGen, myType=BROWSE.type, myCats=BROWSE.categoryIds, mySearch=BROWSE.search;
+  _browseLoadMoreTimer=setTimeout(()=>{
+    if(myGen!==_browseLoadMoreGen) return; // طلب أقدم — المستخدم تحرّك من جديد
+    if(screen!=='browse' || BROWSE.type!==myType || BROWSE.categoryIds!==myCats || BROWSE.search!==mySearch) return;
+    if(BROWSE.items.length - BROWSE.idx <= BROWSE_COLS*2 && BROWSE.items.length < BROWSE.total) loadBrowsePage(false);
+  }, 150);
 }
+// إعادة بناء كاملة (أول تحميل/تصفية جديدة بالبحث فقط) — غير ذلك نستخدم
+// appendBrowseGridCards بالأسفل (تحديث جزئي، بدون لمس البطاقات الموجودة)
 function renderBrowseGrid(){
   const grid=$('browse_grid'); if(!grid) return;
   grid.innerHTML='';
-  BROWSE.items.forEach((it,i)=>{
+  appendBrowseGridCards(BROWSE.items, 0);
+}
+// تحديث جزئي فعلي: يبني عناصر DOM بس للبطاقات الجديدة ويلحقها بالموجود،
+// بدل ما يفرغ ويعيد بناء الشبكة كاملة بكل مرة توصل صفحة تحميل كسول جديدة —
+// ضروري لسلاسة التمرير بكتالوجات ضخمة (حتى 300 ألف عنصر)
+function appendBrowseGridCards(items, startIndex){
+  const grid=$('browse_grid'); if(!grid) return;
+  const frag=document.createDocumentFragment();
+  items.forEach((it,offset)=>{
+    const i=startIndex+offset;
     const c=document.createElement('div'); c.className='gcard kind-'+(it.kind||'movie'); c.dataset.i=i;
     const epgHtml = it.kind==='live' ? `<div class="gepg none" data-epg-ch="${it.epgChannelId||''}">—</div><div class="gepgbar"><div class="gepgfill" style="width:0%"></div></div>` : '';
     c.innerHTML = `<div class="gposter" ${lazyBgAttrs(it)}></div><div class="gname">${it.name}</div>${epgHtml}`;
     c.addEventListener('click', ()=>{ BROWSE.idx=i; BROWSE.zone='grid'; focusBrowse(); openDetail(BROWSE.items[i]); });
-    grid.appendChild(c);
+    frag.appendChild(c);
   });
+  grid.appendChild(frag);
   LazyImg.mount(grid);
   applyEpgToGridCards();
   focusBrowse();
@@ -1791,8 +1829,12 @@ function handleEpgGridKey(e,K){
    مع تنويه صريح بدل بث حقيقي — منطق الـEPG نفسه شغّال وجاهز فعليًا
    للربط بسطح فيديو حقيقي بمجرد ما يُبنى المشغّل، بدون أي إيهام للمستخدم
    إنه في بث فعلي هلأ. ============================================================ */
-const LIVEOVERLAY = { item:null };
+const LIVEOVERLAY = { item:null, fromScreen:'home' };
 function openLiveOverlay(item){
+  // نفس مبدأ DET.fromScreen: المعاينة ممكن تُفتح من شاشة التفاصيل (زر Play)
+  // أو من دليل البرامج الشبكي (يرجع لـ'browse' أصلًا قبل ما يفتحها) — نرجع
+  // بالضبط لنفس الشاشة عند الرجوع
+  LIVEOVERLAY.fromScreen = screen;
   screen='liveoverlay';
   pauseHeroRotation();
   LIVEOVERLAY.item=item;
@@ -1800,7 +1842,10 @@ function openLiveOverlay(item){
   renderLiveOverlay();
 }
 function closeLiveOverlay(){
-  screen='home'; $('liveoverlay').classList.add('off'); focusNav();
+  $('liveoverlay').classList.add('off');
+  if(LIVEOVERLAY.fromScreen==='detail' && DET.item){ screen='detail'; focusDetail(); return; }
+  if(LIVEOVERLAY.fromScreen==='browse'){ screen='browse'; focusBrowse(); return; }
+  screen='home'; focusNav();
 }
 function renderLiveOverlay(){
   const it=LIVEOVERLAY.item; if(!it) return;
@@ -1886,6 +1931,20 @@ window.onNativeBackKey = function(){
     closeSettings(); return true;
   }
   if(zone==='row'){ zone='nav'; focusNav(); clearTimeout(heroFocusSyncT); startHeroRotation(); return true; }
+  // تدرّج منطقي للرجوع: عند الجذر الحقيقي (الهوم + التركيز على الشريط
+  // الجانبي) ما منخلي أول ضغطة Back تطلع من التطبيق فجأة — منمتصّها
+  // ومنعرض تنبيه "اضغط رجوع مرة ثانية للخروج"، وإذا ضغط المستخدم Back
+  // ثانية خلال مهلة قصيرة منسمح للأندرويد يطبّق سلوكه الافتراضي (خروج).
+  if(screen==='home' && zone==='nav'){
+    if(_backExitArmed){
+      clearTimeout(_backExitArmed);
+      _backExitArmed=null;
+      return false; // الضغطة الثانية — نسمح بالخروج الفعلي
+    }
+    toast('Press Back again to exit');
+    _backExitArmed=setTimeout(()=>{ _backExitArmed=null; }, 2000);
+    return true; // الضغطة الأولى — نمتصّها، ما في خروج فوري
+  }
   return false; // ما في شي ننقل منه — الأندرويد يطبّق سلوكه الافتراضي (إغلاق التطبيق)
 };
 </script>
