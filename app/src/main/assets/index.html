@@ -289,6 +289,17 @@
   body.player-active #nav, body.player-active #hero, body.player-active #rows,
   body.player-active #settings, body.player-active #detail, body.player-active #login,
   body.player-active #browse, body.player-active #epg { display:none !important; }
+  /* حرج جدًا: html/body نفسهن عندهن خلفية سوليدة صريحة (background:var(--bg)
+     بأول قاعدة CSS بالملف) تغطي كامل الشاشة دايمًا — وهاي بتضل ترسم فوق أي
+     شي حتى لو خفينا *كل* عناصر الشاشات التانية (أعلاه)، لأن body نفسه (مش
+     بس أولاده) هو يلي بيغطي كامل viewport فعليًا. يعني web.setBackgroundColor
+     (TRANSPARENT) بكود أندرويد ما كان ينفع لحاله إطلاقًا طول هالوقت: الصفحة
+     نفسها كانت ترسم خلفية سوليدة فوق المنطقة الشفافة قبل ما توصل للفيديو
+     الحقيقي تحتها بـPlayerView — بغض النظر عن نوع الـSurface أو حالة فك
+     التشفير أو الشبكة. هاد التفسير الحقيقي لعلّة "صوت+وقت يتحرك بس ما في
+     صورة ولا صوت" المتكررة، مش أي من الأسباب التانية التي عولجت سابقًا
+     (وإن كانت كلها إصلاحات صحيحة لمشاكل حقيقية منفصلة). */
+  body.player-active { background:transparent !important; }
   /* اسم القناة/الفيلم/المسلسل كامل (يشمل أي لاحقة جودة بالاسم نفسه متل FHD/
      4K يحطها بعض المزوّدين) — سطرين بدل قص بسطر وحدة، ونفس منطق الـdir
      الصحيح لكل اسم لحاله (راجع isRtlText) */
