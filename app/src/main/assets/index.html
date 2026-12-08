@@ -189,8 +189,11 @@
   /* قائمة التصنيفات الجانبية (Categories) — تظهر بس عند دخول قسم كامل (لايف/
      أفلام/مسلسلات) بدون تصفية جاهزة مسبقًا. لما تكون موجودة، تهجرة فتحة
      الـ104px المحجوزة أصلًا لشريط التنقل الرئيسي لهاي القائمة، والمحتوى
-     يبلّش بفتحة أصغر لأنه صار بعد القائمة مباشرة مش بعد الشريط الرئيسي */
-  .browse_cats{width:320px;flex-shrink:0;overflow-y:auto;padding-inline:104px 14px;padding-block:28px 40px}
+     يبلّش بفتحة أصغر لأنه صار بعد القائمة مباشرة مش بعد الشريط الرئيسي.
+     فتحة البداية هون قلّلناها من 104px إلى 48px (طلب تقليل الفراغ الشمال)
+     مع إبقاء 48px كهامش أمان (Overscan Safe Area) معقول لأغلب شاشات
+     التلفزيون/TV Box حتى ما ينقص أي حرف أو رقم عالحافة. */
+  .browse_cats{width:320px;flex-shrink:0;overflow-y:auto;padding-inline:48px 14px;padding-block:28px 40px}
   .browse_body.with_cats .browse_head,
   .browse_body.with_cats .browse_status,
   .browse_body.with_cats .browse_scroll{padding-inline-start:28px}
