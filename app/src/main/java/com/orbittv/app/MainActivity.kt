@@ -77,6 +77,25 @@ class MainActivity : Activity() {
         return super.dispatchKeyEvent(event)
     }
 
+    // زر "رجوع" إله مسار أندرويد خاص (onBackPressed)، منفصل عن أزرار D-Pad
+    // أعلاه عمدًا. نسأل صفحة الويب أولًا: إذا عندها شاشة/قائمة فرعية مفتوحة
+    // قدرت تسكّرها بنفسها (مثلًا شاشة الإعدادات)، وإلا نطبّق سلوك أندرويد
+    // الافتراضي (إغلاق التطبيق).
+    @Suppress("DEPRECATION")
+    override fun onBackPressed() {
+        try {
+            web.evaluateJavascript(
+                "(function(){ return (window.onNativeBackKey ? (window.onNativeBackKey() ? '1' : '0') : '0'); })();"
+            ) { result ->
+                if (result != "\"1\"") {
+                    runOnUiThread { super.onBackPressed() }
+                }
+            }
+        } catch (ignored: Throwable) {
+            super.onBackPressed()
+        }
+    }
+
     private fun hideBars() {
         @Suppress("DEPRECATION")
         window.decorView.systemUiVisibility = (

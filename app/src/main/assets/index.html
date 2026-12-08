@@ -30,6 +30,7 @@
   .navbtn.foc{background:var(--pill);color:var(--txt)}
   .navbtn.active{color:var(--accent)}
   .navbtn.active.foc{background:rgba(255,90,31,.16)}
+  .navbtn.hidden-section{display:none}
 
   /* ---------------- البانر الرئيسي (Hero) ---------------- */
   #hero{position:relative;width:100%;height:56vh;min-height:360px;overflow:hidden;flex-shrink:0}
@@ -71,6 +72,43 @@
   .card.foc .cname{color:var(--txt)}
 
   ::-webkit-scrollbar{display:none}
+
+  /* ---------------- شاشة الإعدادات ---------------- */
+  #settings{position:fixed;inset:0;z-index:200;display:flex;background:var(--bg)}
+  #settings.off{display:none}
+  #set_side{width:280px;flex-shrink:0;padding:36px 0;border-right:1px solid rgba(255,255,255,.08);
+    overflow-y:auto}
+  .set_cat{padding:14px 30px;font-size:15px;color:var(--txt-dim);display:flex;align-items:center;gap:12px}
+  .set_cat svg{width:19px;height:19px;flex-shrink:0}
+  .set_cat.foc{background:var(--pill);color:#fff}
+  .set_cat.sel{color:var(--accent);font-weight:700}
+  #set_content{flex:1;padding:40px 52px;overflow-y:auto}
+  #set_content h2{font-size:22px;margin:0 0 22px}
+  .srow{display:flex;align-items:center;justify-content:space-between;padding:15px 20px;
+    border-radius:10px;margin-bottom:8px}
+  .srow.foc{background:var(--pill)}
+  .srow .stitle{font-size:15px;font-weight:600}
+  .srow .ssub{font-size:12.5px;color:var(--txt-dim);margin-top:3px}
+  .srow .sval{font-size:14px;color:var(--txt-dim);display:flex;align-items:center;gap:8px}
+  .srow.foc .sval{color:#fff}
+  .toggle{width:42px;height:23px;border-radius:12px;background:rgba(255,255,255,.15);
+    position:relative;flex-shrink:0}
+  .toggle.on{background:var(--accent)}
+  .toggle i{position:absolute;top:2px;left:2px;width:19px;height:19px;border-radius:50%;
+    background:#fff;transition:left .15s ease;font-style:normal}
+  .toggle.on i{left:21px}
+  .subcolor{width:18px;height:18px;border-radius:50%;border:2px solid rgba(255,255,255,.4)}
+
+  .pinpad{display:grid;grid-template-columns:repeat(3,74px);gap:14px;margin-top:10px}
+  .pinkey{width:74px;height:74px;border-radius:50%;background:var(--pill);display:flex;
+    align-items:center;justify-content:center;font-size:22px;font-weight:700;color:#fff}
+  .pinkey.foc{background:var(--accent);color:#1a0b00}
+  .pindots{display:flex;gap:12px;margin:18px 0 26px}
+  .pindots i{width:15px;height:15px;border-radius:50%;background:rgba(255,255,255,.18);
+    display:inline-block;font-style:normal}
+  .pindots i.on{background:var(--accent)}
+
+  .st_result{font-size:15px;color:var(--txt-dim);margin-top:14px}
 </style>
 </head>
 <body>
@@ -118,6 +156,11 @@
   </div>
 
   <div id="rows"></div>
+
+  <div id="settings" class="off">
+    <div id="set_side"></div>
+    <div id="set_content"></div>
+  </div>
 
   <div id="toast" style="position:fixed;left:50%;bottom:28px;transform:translateX(-50%) translateY(20px);
     background:rgba(20,20,24,.95);color:#fff;padding:10px 18px;border-radius:8px;font-size:14px;
@@ -212,7 +255,7 @@ function syncHeroToFocusedItem(it){
    zone='row': فوق/تحت بين الصفوف، يمين/يسار بين البطاقات، يسار من أول بطاقة
    يرجع للشريط الجانبي. */
 let zone='nav', navIdx=1, rowIdx=0, itemIdx=0;
-const navBtns=()=>Array.from(document.querySelectorAll('.navbtn'));
+const navBtns=()=>Array.from(document.querySelectorAll('.navbtn:not(.hidden-section)'));
 function clearFoc(){ document.querySelectorAll('.foc').forEach(e=>e.classList.remove('foc')); }
 function syncNavExpand(){ $('nav').classList.toggle('expanded', zone==='nav'); }
 
@@ -255,6 +298,7 @@ function activateCurrent(){
     document.querySelectorAll('.navbtn').forEach(b=>b.classList.remove('active'));
     navBtns()[navIdx]?.classList.add('active');
     if(a==='home'){ zone='row'; rowIdx=0; itemIdx=0; focusRowItem(); }
+    else if(a==='settings'){ openSettings(); }
     else toast('"'+a+'" — coming in a later step');
     return;
   }
@@ -272,11 +316,15 @@ document.addEventListener('keydown', function(e){
   if(isNavKey) e.preventDefault();
 }, true);
 
+function isBackKey(e){ return e.key==='Backspace'||e.key==='Escape'||e.keyCode===4||e.keyCode===27||e.keyCode===8; }
+
 document.addEventListener('keydown', function(e){
   const kc=e.keyCode;
   const K_LEFT=e.key==='ArrowLeft'||kc===37, K_RIGHT=e.key==='ArrowRight'||kc===39;
   const K_UP=e.key==='ArrowUp'||kc===38, K_DOWN=e.key==='ArrowDown'||kc===40;
   const K_OK=e.key==='Enter'||kc===13||kc===23||kc===66;
+
+  if(screen==='settings'){ handleSettingsKey(e, {K_LEFT,K_RIGHT,K_UP,K_DOWN,K_OK}); return; }
 
   if(zone==='nav'){
     if(K_UP){ moveNav(-1); }
@@ -294,6 +342,303 @@ document.addEventListener('keydown', function(e){
     return;
   }
 });
+
+/* ============================================================
+   شاشة الإعدادات (In-App Settings) — Player / Sections / Profiles /
+   Parental Lock / Network، بمستوى Plex/Tivimate بالتخطيط والتنقل.
+   كل القيم تُحفظ محليًا (localStorage) بهالخطوة: ما في مشغّل فيديو ولا
+   سيرفر حقيقي بعد بـORBIT TV، فإعدادات مثل Decoder/Buffer/Quality
+   مُخزَّنة وجاهزة فعليًا، بس رح تُفعَّل تأثيرها الحقيقي على التشغيل لما
+   تُبنى شاشة المشغّل لاحقًا — هذا تصريح صريح، مش تصميم بديل.
+   ============================================================ */
+let screen='home';
+const SettingsStore = {
+  KEY:'orbit_settings_v1',
+  defaults(){
+    return {
+      decoder:'hw', bufferSec:10, quality:'auto',
+      subSize:100, subColor:'#ffffff', subDelayMs:0,
+      sections:[
+        {id:'live',name:'Live',show:true}, {id:'movies',name:'Movies',show:true},
+        {id:'series',name:'Series',show:true}, {id:'sports',name:'Sports',show:true}
+      ],
+      profiles:[{id:'p1',name:'Profile 1'}], activeProfile:'p1',
+      pin:'', pinLockEnabled:false
+    };
+  },
+  load(){
+    try{
+      const saved = JSON.parse(localStorage.getItem(this.KEY)||'null');
+      return saved ? Object.assign(this.defaults(), saved) : this.defaults();
+    }catch(e){ return this.defaults(); }
+  },
+  save(s){ try{ localStorage.setItem(this.KEY, JSON.stringify(s)); }catch(e){} },
+  set(patch){ const s=this.load(); Object.assign(s,patch); this.save(s); return s; }
+};
+
+function applySectionsToSidebar(){
+  const s = SettingsStore.load();
+  const nav = $('nav');
+  const settingsBtn = nav.querySelector('.navbtn[data-a="settings"]');
+  s.sections.forEach(sec=>{
+    const btn = nav.querySelector('.navbtn[data-a="'+sec.id+'"]');
+    if(!btn) return;
+    btn.classList.toggle('hidden-section', !sec.show);
+    nav.insertBefore(btn, settingsBtn);
+  });
+}
+
+const SET = { cat:'player', sideIdx:0, contentFoc:0, pin:{ mode:null, buf:'', firstEntry:'', r:0, c:0 } };
+const SET_CATS = [
+  {id:'player', name:'Player Settings', icon:'<path d="M5 3l16 9-16 9V3z"/>'},
+  {id:'sections', name:'Sections', icon:'<path d="M4 6h16M4 12h16M4 18h10"/>'},
+  {id:'profiles', name:'Profiles', icon:'<circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 4-6 8-6s8 2 8 6"/>'},
+  {id:'lock', name:'Parental Lock', icon:'<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/>'},
+  {id:'network', name:'Network', icon:'<path d="M5 12a7 7 0 0114 0"/><path d="M8.5 15a3.5 3.5 0 017 0"/><circle cx="12" cy="18" r="1"/>'}
+];
+
+function renderSetSide(){
+  $('set_side').innerHTML = SET_CATS.map((c,i)=>
+    `<div class="set_cat${c.id===SET.cat?' sel':''}" data-i="${i}" data-id="${c.id}">
+       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">${c.icon}</svg>${c.name}
+     </div>`
+  ).join('');
+}
+function focusSetSide(){
+  clearFoc();
+  const els = Array.from(document.querySelectorAll('.set_cat'));
+  const el = els[SET.sideIdx]; if(el) el.classList.add('foc');
+}
+function contentFocusables(){ return Array.from(document.querySelectorAll('#set_content .srow')); }
+function focusSetContent(){
+  clearFoc();
+  const els = contentFocusables();
+  if(SET.contentFoc>=els.length) SET.contentFoc=els.length-1;
+  if(SET.contentFoc<0) SET.contentFoc=0;
+  const el = els[SET.contentFoc]; if(el) el.classList.add('foc');
+}
+
+function srow(title, sub, valueHtml, onOk, onAdjust){
+  const row=document.createElement('div'); row.className='srow';
+  row.innerHTML = `<div><div class="stitle">${title}</div>${sub?`<div class="ssub">${sub}</div>`:''}</div>
+    <div class="sval">${valueHtml}</div>`;
+  row._onOk = onOk; row._onAdjust = onAdjust;
+  return row;
+}
+function toggleHtml(on){ return `<div class="toggle${on?' on':''}"><i></i></div>`; }
+
+/* ---------------- Player Settings ---------------- */
+const QUALITIES=['auto','4k','fhd','hd'];
+const QUALITY_LABEL={auto:'Auto', '4k':'4K', fhd:'Full HD', hd:'HD'};
+function renderPlayerSettings(){
+  const s = SettingsStore.load();
+  const wrap=$('set_content'); wrap.innerHTML='<h2>Player Settings</h2>';
+  wrap.appendChild(srow('Decoder', 'Hardware decoding is recommended for most devices',
+    s.decoder==='hw'?'Hardware':'Software',
+    ()=>{ const ns=s.decoder==='hw'?'sw':'hw'; SettingsStore.set({decoder:ns}); renderSetContent(); focusSetContent(); }
+  ));
+  wrap.appendChild(srow('Buffer size', 'Higher values reduce stutter on slow connections',
+    s.bufferSec+'s',
+    null, (dir)=>{ let n=s.bufferSec+dir*2; n=Math.max(2,Math.min(30,n)); SettingsStore.set({bufferSec:n}); renderSetContent(); focusSetContent(); }
+  ));
+  wrap.appendChild(srow('Quality', 'Preferred streaming quality when available',
+    QUALITY_LABEL[s.quality],
+    ()=>{ const i=(QUALITIES.indexOf(s.quality)+1)%QUALITIES.length; SettingsStore.set({quality:QUALITIES[i]}); renderSetContent(); focusSetContent(); },
+    (dir)=>{ let i=QUALITIES.indexOf(s.quality)+dir; if(i<0)i=QUALITIES.length-1; if(i>=QUALITIES.length)i=0; SettingsStore.set({quality:QUALITIES[i]}); renderSetContent(); focusSetContent(); }
+  ));
+  wrap.appendChild(srow('Subtitle size', 'Scales subtitle text on screen',
+    s.subSize+'%',
+    null, (dir)=>{ let n=s.subSize+dir*10; n=Math.max(70,Math.min(150,n)); SettingsStore.set({subSize:n}); renderSetContent(); focusSetContent(); }
+  ));
+  const COLORS=['#ffffff','#ffd84d','#4dd9ff','#9cff4d'];
+  wrap.appendChild(srow('Subtitle color', '',
+    `<div class="subcolor" style="background:${s.subColor}"></div>`,
+    ()=>{ const i=(COLORS.indexOf(s.subColor)+1)%COLORS.length; SettingsStore.set({subColor:COLORS[i]}); renderSetContent(); focusSetContent(); }
+  ));
+  wrap.appendChild(srow('Subtitle timing', 'Shift subtitles earlier/later to match audio',
+    (s.subDelayMs>0?'+':'')+s.subDelayMs+' ms',
+    null, (dir)=>{ let n=s.subDelayMs+dir*100; n=Math.max(-5000,Math.min(5000,n)); SettingsStore.set({subDelayMs:n}); renderSetContent(); focusSetContent(); }
+  ));
+}
+
+/* ---------------- Sections (hide/reorder) ---------------- */
+function renderSectionsSettings(){
+  const s = SettingsStore.load();
+  const wrap=$('set_content'); wrap.innerHTML='<h2>Sections</h2>';
+  s.sections.forEach((sec,i)=>{
+    wrap.appendChild(srow(sec.name, 'OK to '+(sec.show?'hide':'show')+' • Left/Right to reorder', toggleHtml(sec.show),
+      ()=>{
+        const full=SettingsStore.load(); full.sections[i].show=!full.sections[i].show;
+        SettingsStore.save(full); applySectionsToSidebar(); renderSetContent(); focusSetContent();
+      },
+      (dir)=>{
+        const full=SettingsStore.load();
+        const j=i+dir; if(j<0||j>=full.sections.length) return;
+        const tmp=full.sections[i]; full.sections[i]=full.sections[j]; full.sections[j]=tmp;
+        SettingsStore.save(full); applySectionsToSidebar();
+        SET.contentFoc=j; renderSetContent(); focusSetContent();
+      }
+    ));
+  });
+}
+
+/* ---------------- Profiles ---------------- */
+function renderProfilesSettings(){
+  const s = SettingsStore.load();
+  const wrap=$('set_content'); wrap.innerHTML='<h2>Profiles</h2>';
+  s.profiles.forEach(p=>{
+    wrap.appendChild(srow(p.name, p.id===s.activeProfile?'Active':'OK to switch',
+      p.id===s.activeProfile?'✓':'',
+      ()=>{ SettingsStore.set({activeProfile:p.id}); toast('Switched to '+p.name); renderSetContent(); focusSetContent(); }
+    ));
+  });
+  wrap.appendChild(srow('+ Add profile', '', '',
+    ()=>{
+      const full=SettingsStore.load();
+      const n=full.profiles.length+1;
+      full.profiles.push({id:'p'+Date.now(), name:'Profile '+n});
+      SettingsStore.save(full); renderSetContent(); focusSetContent();
+    }
+  ));
+}
+
+/* ---------------- Parental Lock (PIN) ---------------- */
+function renderLockSettings(){
+  const s = SettingsStore.load();
+  const wrap=$('set_content'); wrap.innerHTML='<h2>Parental Lock</h2>';
+  if(!s.pin){
+    wrap.appendChild(srow('Set a PIN', 'Protects locked content with a 4-digit code', '',
+      ()=>openPinPad('set')
+    ));
+  } else {
+    wrap.appendChild(srow('PIN lock', 'Require the PIN to open locked content', toggleHtml(s.pinLockEnabled),
+      ()=>{ SettingsStore.set({pinLockEnabled:!s.pinLockEnabled}); renderSetContent(); focusSetContent(); }
+    ));
+    wrap.appendChild(srow('Change PIN', '', '', ()=>openPinPad('set')));
+    wrap.appendChild(srow('Remove PIN', '', '', ()=>{ SettingsStore.set({pin:'',pinLockEnabled:false}); toast('PIN removed'); renderSetContent(); focusSetContent(); }));
+  }
+}
+function openPinPad(mode, firstEntry){
+  SET.zone='pin';
+  SET.pin = {mode, buf:'', firstEntry:firstEntry||'', r:0, c:0};
+  const wrap=$('set_content');
+  wrap.innerHTML = `<h2>${mode==='confirm'?'Re-enter the new PIN':'Enter a 4-digit PIN'}</h2>
+    <div class="pindots" id="pindots"></div>
+    <div class="pinpad" id="pinpad"></div>`;
+  renderPinDots();
+  const keys=['1','2','3','4','5','6','7','8','9','⌫','0','OK'];
+  const pad=$('pinpad');
+  keys.forEach(k=>{ const el=document.createElement('div'); el.className='pinkey'; el.textContent=k; pad.appendChild(el); });
+  SET.contentFoc=0;
+  focusPinGrid();
+}
+function renderPinDots(){
+  const buf=SET.pin.buf;
+  $('pindots').innerHTML = [0,1,2,3].map(i=>`<i class="${i<buf.length?'on':''}"></i>`).join('');
+}
+function focusPinGrid(){
+  clearFoc();
+  const keys=document.querySelectorAll('.pinkey');
+  const idx=SET.pin.r*3+SET.pin.c;
+  if(keys[idx]) keys[idx].classList.add('foc');
+}
+function pinPressKey(){
+  const keys=['1','2','3','4','5','6','7','8','9','⌫','0','OK'];
+  const idx=SET.pin.r*3+SET.pin.c;
+  const k=keys[idx];
+  if(k==='⌫'){ SET.pin.buf=SET.pin.buf.slice(0,-1); renderPinDots(); return; }
+  if(k==='OK'){ pinSubmit(); return; }
+  if(SET.pin.buf.length<4){ SET.pin.buf+=k; renderPinDots(); }
+  if(SET.pin.buf.length===4) pinSubmit();
+}
+function pinSubmit(){
+  if(SET.pin.buf.length!==4){ toast('Enter 4 digits'); return; }
+  if(SET.pin.mode==='set'){
+    openPinPad('confirm', SET.pin.buf);
+  } else if(SET.pin.mode==='confirm'){
+    if(SET.pin.buf===SET.pin.firstEntry){
+      SettingsStore.set({pin:SET.pin.buf, pinLockEnabled:true});
+      toast('PIN saved');
+      SET.zone='content'; SET.cat='lock'; SET.contentFoc=0; renderSetContent(); focusSetContent();
+    } else {
+      toast('PINs did not match — try again');
+      openPinPad('set');
+    }
+  }
+}
+
+/* ---------------- Network / Speed Test ----------------
+   ما في سيرفر خاص فينا بعد، فهاد القياس فعليًا لسرعة الإنترنت العامة عبر
+   ملف اختبار من شبكة توزيع محتوى عامة (Cloudflare) — مش "سرعة الاتصال
+   بالسيرفر" تحديدًا، لحد ما يصير عنا سيرفر حقيقي. تصريح صريح، مش تخمين. */
+function renderNetworkSettings(){
+  const wrap=$('set_content'); wrap.innerHTML='<h2>Network</h2>';
+  wrap.appendChild(srow('Speed test', 'Measures your general internet speed (no ORBIT server yet)', '',
+    ()=>runSpeedTest()
+  ));
+  const res=document.createElement('div'); res.className='st_result'; res.id='st_result';
+  res.textContent='Not tested yet';
+  $('set_content').appendChild(res);
+}
+async function runSpeedTest(){
+  const el=$('st_result'); if(!el) return;
+  el.textContent='Testing…';
+  const bytes=15000000;
+  const t0=performance.now();
+  try{
+    const r=await fetch('https://speed.cloudflare.com/__down?bytes='+bytes, {cache:'no-store'});
+    const buf=await r.arrayBuffer();
+    const secs=(performance.now()-t0)/1000;
+    const mbps=((buf.byteLength*8)/1e6/secs).toFixed(1);
+    el.textContent=mbps+' Mbps';
+  }catch(e){ el.textContent='Speed test failed — check your internet connection.'; }
+}
+
+function renderSetContent(){
+  if(SET.cat==='player') renderPlayerSettings();
+  else if(SET.cat==='sections') renderSectionsSettings();
+  else if(SET.cat==='profiles') renderProfilesSettings();
+  else if(SET.cat==='lock') renderLockSettings();
+  else if(SET.cat==='network') renderNetworkSettings();
+}
+
+function openSettings(){
+  screen='settings'; SET.zone='side'; SET.sideIdx=0; SET.cat='player'; SET.contentFoc=0;
+  $('settings').classList.remove('off');
+  renderSetSide(); renderSetContent(); focusSetSide();
+}
+function closeSettings(){
+  screen='home'; $('settings').classList.add('off');
+  focusNav();
+}
+function handleSettingsKey(e, K){
+  if(SET.zone==='pin'){
+    if(isBackKey(e)){ SET.cat='lock'; SET.zone='content'; SET.contentFoc=0; renderSetContent(); focusSetContent(); return; }
+    if(K.K_UP){ SET.pin.r=Math.max(0,SET.pin.r-1); focusPinGrid(); }
+    else if(K.K_DOWN){ SET.pin.r=Math.min(3,SET.pin.r+1); focusPinGrid(); }
+    else if(K.K_LEFT){ SET.pin.c=Math.max(0,SET.pin.c-1); focusPinGrid(); }
+    else if(K.K_RIGHT){ SET.pin.c=Math.min(2,SET.pin.c+1); focusPinGrid(); }
+    else if(K.K_OK){ pinPressKey(); }
+    return;
+  }
+  if(SET.zone==='side'){
+    if(isBackKey(e)){ closeSettings(); return; }
+    if(K.K_UP){ SET.sideIdx=Math.max(0,SET.sideIdx-1); SET.cat=SET_CATS[SET.sideIdx].id; renderSetSide(); renderSetContent(); focusSetSide(); }
+    else if(K.K_DOWN){ SET.sideIdx=Math.min(SET_CATS.length-1,SET.sideIdx+1); SET.cat=SET_CATS[SET.sideIdx].id; renderSetSide(); renderSetContent(); focusSetSide(); }
+    else if(K.K_RIGHT||K.K_OK){ SET.zone='content'; SET.contentFoc=0; focusSetContent(); }
+    return;
+  }
+  if(SET.zone==='content'){
+    if(isBackKey(e)){ SET.zone='side'; focusSetSide(); return; }
+    const els=contentFocusables();
+    if(K.K_UP){ SET.contentFoc=Math.max(0,SET.contentFoc-1); focusSetContent(); }
+    else if(K.K_DOWN){ SET.contentFoc=Math.min(els.length-1,SET.contentFoc+1); focusSetContent(); }
+    else if(K.K_LEFT){ const row=els[SET.contentFoc]; if(row && row._onAdjust) row._onAdjust(-1); }
+    else if(K.K_RIGHT){ const row=els[SET.contentFoc]; if(row && row._onAdjust) row._onAdjust(1); }
+    else if(K.K_OK){ const row=els[SET.contentFoc]; if(row && row._onOk) row._onOk(); }
+    return;
+  }
+}
 
 /* ---------------- تجاوز ترجمة WebView لمفاتيح الريموت (من Kotlin) ----------------
    نفس الآلية المثبتة بمشاريع سابقة، مكتوبة من جديد: نبني KeyboardEvent بأنفسنا
@@ -315,9 +660,20 @@ window.onNativeNavKey = function(androidKeyCode, action){
 };
 
 /* ---------------- نقطة البداية ---------------- */
+applySectionsToSidebar();
 renderRows();
 focusNav();
 startHeroRotation();
+
+window.onNativeBackKey = function(){
+  if(screen==='settings'){
+    if(SET.zone==='pin'){ SET.cat='lock'; SET.zone='content'; SET.contentFoc=0; renderSetContent(); focusSetContent(); return true; }
+    if(SET.zone==='content'){ SET.zone='side'; focusSetSide(); return true; }
+    closeSettings(); return true;
+  }
+  if(zone==='row'){ zone='nav'; focusNav(); clearTimeout(heroFocusSyncT); startHeroRotation(); return true; }
+  return false; // ما في شي ننقل منه — الأندرويد يطبّق سلوكه الافتراضي (إغلاق التطبيق)
+};
 </script>
 </body>
 </html>
