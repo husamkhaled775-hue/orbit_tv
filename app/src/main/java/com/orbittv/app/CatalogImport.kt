@@ -45,6 +45,11 @@ object CatalogImport {
                     var streamId = 0L
                     var catId = categoryIdForAll
                     var epgChannelId = ""
+                    // امتداد الحاوية (mp4/mkv/ts...) — ضروري لبناء رابط تشغيل الفيلم
+                    // الصحيح (movie/user/pass/id.EXT)؛ أغلب سيرفرات Xtream ترجعه
+                    // فعليًا برد get_vod_streams نفسه (مش بس get_vod_info)، فنخزّنه
+                    // هون من أول استيراد بدل ما نضطر نسوي طلب إضافي لكل فيلم على حدا
+                    var containerExt = ""
                     while (reader.hasNext()) {
                         when (reader.nextName()) {
                             "stream_id", "series_id" -> streamId = readLong(reader)
@@ -54,6 +59,7 @@ object CatalogImport {
                             "year" -> year = readString(reader)
                             "releaseDate", "release_date" -> { val v = readString(reader); if (year.isEmpty() && v.length >= 4) year = v.substring(0, 4) }
                             "category_id" -> { val v = readString(reader); if (v.isNotEmpty()) catId = v }
+                            "container_extension" -> containerExt = readString(reader)
                             // epg_channel_id: مفتاح ربط القناة المباشرة بجدول EPG
                             // (xmltv) — موجود بس بردود get_live_streams
                             "epg_channel_id" -> epgChannelId = readString(reader)
@@ -73,6 +79,7 @@ object CatalogImport {
                         cv.put("year", year)
                         cv.put("stream_id", streamId)
                         cv.put("epg_channel_id", epgChannelId)
+                        cv.put("container_extension", containerExt)
                         batch.add(cv)
                         imported++
                     }

@@ -473,6 +473,26 @@ class MainActivity : Activity() {
                 } catch (ignored: Throwable) { }
                 return true
             }
+            // أزرار التشغيل/الإيقاف المخصّصة الموجودة على أغلب ريموتات IPTV
+            // (Play/Pause/Stop/FastForward/Rewind) — مسار منفصل عن أزرار
+            // التنقّل العادية (onNativeNavKey) لأنها مش أسهم اتجاه، ومعناها
+            // بشاشة المشغّل فقط (تشغيل/إيقاف/تقديم/تأخير/إغلاق)
+            android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
+            android.view.KeyEvent.KEYCODE_MEDIA_PLAY,
+            android.view.KeyEvent.KEYCODE_MEDIA_PAUSE,
+            android.view.KeyEvent.KEYCODE_MEDIA_STOP,
+            android.view.KeyEvent.KEYCODE_MEDIA_FAST_FORWARD,
+            android.view.KeyEvent.KEYCODE_MEDIA_REWIND -> {
+                if (!web.hasFocus()) web.requestFocus()
+                try {
+                    web.evaluateJavascript(
+                        "(function(){ if(window.onNativeMediaKey) window.onNativeMediaKey(" +
+                            event.keyCode + "," + event.action + "); })();",
+                        null
+                    )
+                } catch (ignored: Throwable) { }
+                return true
+            }
         }
         return super.dispatchKeyEvent(event)
     }

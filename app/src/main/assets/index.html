@@ -281,6 +281,14 @@
   .pl_bar .pl_fill{height:100%;background:var(--accent)}
   .pl_time{font-size:13px;color:var(--txt-dim)}
   .pl_live_badge{display:inline-block;color:#ff3d3d;font-weight:800;font-size:13px;letter-spacing:1px}
+  /* وضع "ملء الشاشة" الفعلي وقت التشغيل: نخفي كل شي تاني بالصفحة (شريط
+     التنقل الرئيسي/البانر/الصفوف، أو أي شاشة .off-toggle تانية كانت ظاهرة
+     بالخلفية) دفعة وحدة، بدل ما نلاحق كل مسار دخول لحاله — راجع
+     enterFullscreenPlayback()/exitFullscreenPlayback() بالجافاسكربت. #player
+     و#liveoverlay نفسهن مستثنيين عمدًا (هنن يلي لازم يضلوا ظاهرين) */
+  body.player-active #nav, body.player-active #hero, body.player-active #rows,
+  body.player-active #settings, body.player-active #detail, body.player-active #login,
+  body.player-active #browse, body.player-active #epg { display:none !important; }
   /* اسم القناة/الفيلم/المسلسل كامل (يشمل أي لاحقة جودة بالاسم نفسه متل FHD/
      4K يحطها بعض المزوّدين) — سطرين بدل قص بسطر وحدة، ونفس منطق الـdir
      الصحيح لكل اسم لحاله (راجع isRtlText) */
@@ -1604,7 +1612,11 @@ function browseItemToCard(row){
     episodes: kind==='series' ? [] : null,
     epgChannelId: row.epg_channel_id||'',
     xtream: kind==='live' ? {type:'live', stream_id:row.stream_id}
-      : {type:(kind==='movie'?'vod':'series'), stream_id:row.stream_id, series_id:row.stream_id}
+      // container_extension (mp4/mkv/avi...) يوصل فعليًا مع نفس رد get_vod_streams/
+      // get_series (راجع CatalogImport.kt) — لازم نستخدمه هون، لأنه لو افترضنا
+      // mp4 دايمًا وكان الفيلم الحقيقي mkv مثلًا، رابط التشغيل بيرجع خطأ/فاضي من
+      // السيرفر والمشغّل يضل عالق على "جاري التجهيز" بدون أي تقدّم ولا خطأ واضح
+      : {type:(kind==='movie'?'vod':'series'), stream_id:row.stream_id, series_id:row.stream_id, ext:row.container_extension||'mp4'}
   };
 }
 
@@ -2015,34 +2027,26 @@ function fmtPlayerTime(ms){
 }
 
 // #liveoverlay و#player خلفيتهن شفافة عمدًا حتى الفيديو الأصلي (PlayerView
-// تحت WebView) يبين من تحتهن — بس هاد لحاله مش كفاية: شاشة #detail و#browse
-// (اللي الـPlay انضغط منها) عندهن خلفية سوليدة (var(--bg)) وبتضلوا ظاهرين
-// جوا نفس WebView لو ما انحجبوا صراحة بـ.off، وبيغطّوا الفيديو بالكامل حتى
-// لو الطبقة الشفافة فوقهن.
+// تحت WebView) يبين من تحتهن — بس هاد لحاله مش كفاية: أي شاشة/محتوى تاني
+// بالصفحة (شريط التنقل الرئيسي + البانر + الصفوف، أو #detail، أو #browse،
+// أو #epg...) عنده خلفية سوليدة وبيضل ظاهر جوا نفس WebView لو ما انحجب
+// صراحة، وبيغطّي الفيديو بالكامل حتى لو الطبقة الشفافة فوقه.
 //
-// درس مستفاد من تجربة حقيقية على جهاز: أول نسخة من هاد الإصلاح كانت تحجب
-// بس شاشة *screen* الحالية (مثلًا #detail لو فُتح المشغّل من التفاصيل) —
-// بس لو #detail نفسها كانت مفتوحة أصلًا فوق #browse (الحالة الطبيعية: تدخل
-// Browse ثم تفتح تفاصيل فيلم)، تبقى #browse تحتها ظاهرة وما إلها علاقة بـ
-// screen الحالي، فتظل تغطي الفيديو بنفس الطريقة بالضبط (شفنا هيك بالضبط
-// بفيديو/سكرين شوت من الجهاز: شاشة Browse كاملة بالخلف بدل التفاصيل، مع
-// نفس شريط Buffering/التقدّم عالق فوقها). الحل الصحيح: نحجب *كل* شاشات
-// الخلفية السوليدة الموجودة فعليًا (مش بس الحالية)، ونرجّع بالضبط يلي حجبناه
-// نحن فقط (مش شي كان أصلًا مخفي من قبل).
-const UNDERLYING_SCREEN_IDS = ['detail', 'browse'];
-function hideUnderlyingScreenFor(overlayState){
-  overlayState.hiddenScreenIds = [];
-  UNDERLYING_SCREEN_IDS.forEach(id=>{
-    const el=$(id);
-    if(el && !el.classList.contains('off')){
-      el.classList.add('off');
-      overlayState.hiddenScreenIds.push(id);
-    }
-  });
+// درس مستفاد من تجربتين حقيقيتين على جهاز حقيقي: أول إصلاح حجب بس شاشة
+// *screen* الحالية (مثلًا #detail). ثاني إصلاح حجب #detail و#browse معًا
+// (لتغطية حالة Browse->Detail->Play). بس المستخدم رجع وأكّد إنو المشكلة
+// صارت من مسار تاني (كبسة OK على فيلم بالشبكة مباشرة من شاشة Movies) —
+// يعني أي مسار جديد ممكن يكشف شاشة تالتة ما حجبناها (مثلًا #nav/#hero/#rows
+// نفسها، يلي أصلًا ما إلها كلاس .off إطلاقًا لأنها الخلفية الدائمة للتطبيق).
+// بدل ما نلاحق كل مسار لحاله (Whack-a-mole)، الحل النهائي الوحيد المضمون:
+// كلاس وحيد عالـ<body> يخفي *كل* شي تاني دفعة وحدة ومن دون استثناء، ويبقى
+// بس #liveoverlay/#player (والـtoast) ظاهرين — "ملء الشاشة" فعليًا متل ما
+// طلب المستخدم بالضبط.
+function enterFullscreenPlayback(){
+  document.body.classList.add('player-active');
 }
-function restoreUnderlyingScreen(overlayState){
-  (overlayState.hiddenScreenIds||[]).forEach(id=>{ const el=$(id); if(el) el.classList.remove('off'); });
-  overlayState.hiddenScreenIds=[];
+function exitFullscreenPlayback(){
+  document.body.classList.remove('player-active');
 }
 
 /* ============================================================
@@ -2050,7 +2054,7 @@ function restoreUnderlyingScreen(overlayState){
    الحالي + شريط تقدّم + البرنامج التالي، تقعد كطبقة شفافة فوق فيديو
    حقيقي يشتغل بالخلفية (PlayerView جوا MainActivity.kt، تحت WebView).
    ============================================================ */
-const LIVEOVERLAY = { item:null, fromScreen:'home', state:'idle', errorMsg:null, hiddenScreenIds:[] };
+const LIVEOVERLAY = { item:null, fromScreen:'home', state:'idle', errorMsg:null };
 function openLiveOverlay(item){
   // نفس مبدأ DET.fromScreen: المعاينة ممكن تُفتح من شاشة التفاصيل (زر Play)
   // أو من دليل البرامج الشبكي (يرجع لـ'browse' أصلًا قبل ما يفتحها) — نرجع
@@ -2059,7 +2063,7 @@ function openLiveOverlay(item){
   LIVEOVERLAY.item=item;
   LIVEOVERLAY.state='buffering';
   LIVEOVERLAY.errorMsg=null;
-  hideUnderlyingScreenFor(LIVEOVERLAY);
+  enterFullscreenPlayback();
   screen='liveoverlay';
   pauseHeroRotation();
   $('liveoverlay').classList.remove('off');
@@ -2075,7 +2079,7 @@ function openLiveOverlay(item){
 function closeLiveOverlay(){
   try{ if(window.Native && window.Native.stopPlayback) window.Native.stopPlayback(); }catch(e){}
   $('liveoverlay').classList.add('off');
-  restoreUnderlyingScreen(LIVEOVERLAY);
+  exitFullscreenPlayback();
   if(LIVEOVERLAY.fromScreen==='detail' && DET.item){ screen='detail'; focusDetail(); return; }
   if(LIVEOVERLAY.fromScreen==='browse'){ screen='browse'; focusBrowse(); return; }
   screen='home'; focusNav();
@@ -2109,14 +2113,14 @@ function handleLiveOverlayKey(e){
    شاشة تشغيل الأفلام/المسلسلات (VOD Player) — نفس مبدأ #liveoverlay
    تمامًا، بس مع شريط تقدّم زمني حقيقي وتحكم Seek (مو بث مباشر)
    ============================================================ */
-const PLAYER = { item:null, fromScreen:'home', state:'idle', errorMsg:null, posMs:0, durMs:0, hiddenScreenIds:[] };
+const PLAYER = { item:null, fromScreen:'home', state:'idle', errorMsg:null, posMs:0, durMs:0 };
 function openPlayer(item){
   const creds=CredsStore.load();
   const url=buildStreamUrl(creds, item.xtream);
   if(!url){ toast('Log in first'); return; }
   PLAYER.item=item; PLAYER.fromScreen=screen; PLAYER.state='buffering';
   PLAYER.errorMsg=null; PLAYER.posMs=0; PLAYER.durMs=0;
-  hideUnderlyingScreenFor(PLAYER);
+  enterFullscreenPlayback();
   screen='player';
   pauseHeroRotation();
   $('player').classList.remove('off');
@@ -2129,7 +2133,7 @@ function openPlayer(item){
 function closePlayer(){
   try{ if(window.Native && window.Native.stopPlayback) window.Native.stopPlayback(); }catch(e){}
   $('player').classList.add('off');
-  restoreUnderlyingScreen(PLAYER);
+  exitFullscreenPlayback();
   if(PLAYER.fromScreen==='detail' && DET.item){ screen='detail'; focusDetail(); return; }
   if(PLAYER.fromScreen==='browse'){ screen='browse'; focusBrowse(); return; }
   screen='home'; focusNav();
@@ -2187,6 +2191,31 @@ window.onNativeNavKey = function(androidKeyCode, action){
     const ev=new KeyboardEvent('keydown', {key:domKey, bubbles:true, cancelable:true});
     Object.defineProperty(ev, 'keyCode', {get:()=>androidKeyCode});
     document.dispatchEvent(ev);
+  }catch(e){}
+};
+
+// أزرار التشغيل/الإيقاف المخصّصة على ريموتات IPTV (Play/Pause/Stop/FF/Rewind)
+// — راجع MainActivity.dispatchKeyEvent. تشتغل بس وإحنا فعليًا بشاشة المشغّل
+// (مباشر أو أفلام/مسلسلات)، وإلا ما إلها معنى فبنتجاهلها بهدوء
+const ANDROID_MEDIA_KEYCODES = {
+  PLAY_PAUSE:85, PLAY:126, PAUSE:127, STOP:86, FAST_FORWARD:90, REWIND:89
+};
+window.onNativeMediaKey = function(androidKeyCode, action){
+  if(action!==0) return; // ACTION_DOWN فقط
+  if(screen==='liveoverlay'){
+    if(androidKeyCode===ANDROID_MEDIA_KEYCODES.STOP) closeLiveOverlay();
+    return; // بث مباشر: ما في Pause/Seek حقيقي بهاي الخطوة
+  }
+  if(screen!=='player') return;
+  try{
+    if(androidKeyCode===ANDROID_MEDIA_KEYCODES.STOP){ closePlayer(); return; }
+    if(androidKeyCode===ANDROID_MEDIA_KEYCODES.FAST_FORWARD){ Native.seekByPlayback(10000); return; }
+    if(androidKeyCode===ANDROID_MEDIA_KEYCODES.REWIND){ Native.seekByPlayback(-10000); return; }
+    if(androidKeyCode===ANDROID_MEDIA_KEYCODES.PLAY){ Native.resumePlayback(); return; }
+    if(androidKeyCode===ANDROID_MEDIA_KEYCODES.PAUSE){ Native.pausePlayback(); return; }
+    if(androidKeyCode===ANDROID_MEDIA_KEYCODES.PLAY_PAUSE){
+      if(PLAYER.state==='playing') Native.pausePlayback(); else Native.resumePlayback();
+    }
   }catch(e){}
 };
 
