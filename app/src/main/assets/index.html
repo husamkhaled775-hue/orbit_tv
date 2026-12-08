@@ -184,6 +184,21 @@
      عنصر واجهة لكل الكتالوج دفعة وحدة حتى لو وصل 300 ألف عنصر. */
   #browse{position:fixed;inset:0;z-index:210;background:var(--bg);display:flex;flex-direction:column}
   #browse.off{display:none}
+  .browse_body{display:flex;flex:1;min-height:0}
+  .browse_content{flex:1;min-width:0;display:flex;flex-direction:column;min-height:0}
+  /* قائمة التصنيفات الجانبية (Categories) — تظهر بس عند دخول قسم كامل (لايف/
+     أفلام/مسلسلات) بدون تصفية جاهزة مسبقًا. لما تكون موجودة، تهجرة فتحة
+     الـ104px المحجوزة أصلًا لشريط التنقل الرئيسي لهاي القائمة، والمحتوى
+     يبلّش بفتحة أصغر لأنه صار بعد القائمة مباشرة مش بعد الشريط الرئيسي */
+  .browse_cats{width:280px;flex-shrink:0;overflow-y:auto;padding-inline:104px 14px;padding-block:28px 40px}
+  .browse_body.with_cats .browse_head,
+  .browse_body.with_cats .browse_status,
+  .browse_body.with_cats .browse_scroll{padding-inline-start:28px}
+  .browse_catrow{display:flex;justify-content:space-between;align-items:center;gap:10px;
+    padding:11px 16px;border-radius:12px;margin-block-end:4px;color:var(--txt-dim);cursor:pointer;font-size:14px}
+  .browse_catrow .browse_catname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .browse_catrow.foc{background:var(--pill);color:#fff;box-shadow:inset 0 0 0 2px var(--accent)}
+  .browse_catcount{font-size:11.5px;opacity:.75;background:rgba(255,255,255,.1);padding:2px 9px;border-radius:10px;flex-shrink:0}
   .browse_head{display:flex;align-items:center;gap:24px;padding-inline:104px 40px;padding-block:28px 14px;flex-shrink:0}
   .browse_title{font-size:24px;font-weight:800}
   .browse_search{flex:1;max-width:360px}
@@ -1497,7 +1512,11 @@ function handleLoginKey(e, K){
    ============================================================ */
 const BROWSE_COLS = 6;
 const BROWSE = { type:null, categoryIds:'', title:'', search:'', items:[], offset:0, limit:60,
-  total:0, zone:'search', idx:0, importing:false, editing:false };
+  total:0, zone:'search', idx:0, importing:false, editing:false,
+  // قائمة التصنيفات (Categories) الجانبية — تظهر بس لما ندخل قسم كامل (لايف/
+  // أفلام/مسلسلات) من الشريط الرئيسي بدون تصفية مسبقة؛ معاينات جاهزة التصفية
+  // متل "رياضة" (categoryIds جاهزة مسبقًا) بتضل بدون هاي القائمة كالسابق
+  showCats:false, catList:[], catIdx:0 };
 
 function nativeQueryCatalog(type, categoryIds, search, offset, limit){
   if(window.Native && window.Native.queryCatalog){
@@ -1539,10 +1558,37 @@ function browseItemToCard(row){
   };
 }
 
+// تصنيفات النوع (لايف/أفلام/مسلسلات) كما وصلت مع تسجيل الدخول (loadCatalog)
+function catalogTypeCats(type){
+  const cat=CatalogStore.load(); if(!cat) return [];
+  if(type==='live') return cat.liveCats||[];
+  if(type==='series') return cat.seriesCats||[];
+  return cat.vodCats||[];
+}
+// "الكل" + كل تصنيف حقيقي من السيرفر، كل وحدة مع عدد عناصرها الفعلي (استعلام
+// SQLite مفهرس سريع — حتى لو عشرات التصنيفات، أسرع بكثير من مجرد لمس الواجهة)
+function buildBrowseCatList(){
+  const raw=catalogTypeCats(BROWSE.type);
+  const list=[{id:'', name:'All', count:nativeCatalogCount(BROWSE.type,'')}];
+  raw.forEach(c=>{
+    const id=String(c.category_id||'');
+    if(!id) return;
+    list.push({id, name:c.category_name||('#'+id), count:nativeCatalogCount(BROWSE.type, id)});
+  });
+  return list;
+}
 function openBrowse(type, categoryIds, title){
   screen='browse';
-  BROWSE.type=type; BROWSE.categoryIds=categoryIds||''; BROWSE.title=title; BROWSE.search='';
-  BROWSE.items=[]; BROWSE.offset=0; BROWSE.total=0; BROWSE.idx=0; BROWSE.zone='search'; BROWSE.importing=false; BROWSE.editing=false;
+  // القائمة الجانبية للتصنيفات تظهر فقط لما ندخل قسم كامل بدون تصفية جاهزة
+  // (categoryIds فاضي) — معاينة متل "رياضة" (عندها قائمة category_id جاهزة
+  // مسبقًا) بتضل بنفس الشكل القديم المباشر بدون هاي القائمة
+  const useCats = !categoryIds;
+  BROWSE.type=type; BROWSE.categoryIds = useCats ? '' : (categoryIds||''); BROWSE.title=title; BROWSE.search='';
+  BROWSE.items=[]; BROWSE.offset=0; BROWSE.total=0; BROWSE.idx=0;
+  BROWSE.showCats=useCats; BROWSE.catIdx=0;
+  BROWSE.catList = useCats ? buildBrowseCatList() : [];
+  BROWSE.zone = useCats ? 'cats' : 'search';
+  BROWSE.importing=false; BROWSE.editing=false;
   pauseHeroRotation();
   $('browse').classList.remove('off');
   renderBrowseShell();
@@ -1554,14 +1600,21 @@ function closeBrowse(){
 function setBrowseStatus(msg){ const el=$('browse_status'); if(el) el.textContent=msg||''; }
 function renderBrowseShell(){
   const guideBtn = BROWSE.type==='live' ? `<div class="browse_guide_btn" id="browse_guide_btn">Guide</div>` : '';
+  const catsHtml = BROWSE.showCats ? `<div class="browse_cats" id="browse_cats"></div>` : '';
   $('browse').innerHTML = `
-    <div class="browse_head">
-      <div class="browse_title">${BROWSE.title}</div>
-      <div class="browse_search"><input type="text" id="browse_search_input" placeholder="Search…" autocomplete="off"></div>
-      ${guideBtn}
-    </div>
-    <div class="browse_status" id="browse_status"></div>
-    <div class="browse_scroll"><div class="browse_grid" id="browse_grid"></div></div>`;
+    <div class="browse_body${BROWSE.showCats?' with_cats':''}">
+      ${catsHtml}
+      <div class="browse_content">
+        <div class="browse_head">
+          <div class="browse_title">${BROWSE.title}</div>
+          <div class="browse_search"><input type="text" id="browse_search_input" placeholder="Search…" autocomplete="off"></div>
+          ${guideBtn}
+        </div>
+        <div class="browse_status" id="browse_status"></div>
+        <div class="browse_scroll"><div class="browse_grid" id="browse_grid"></div></div>
+      </div>
+    </div>`;
+  if(BROWSE.showCats) renderBrowseCatsList();
   const si=$('browse_search_input');
   si.addEventListener('focus', ()=>{ BROWSE.zone='search'; });
   si.addEventListener('input', (e)=>{
@@ -1571,6 +1624,44 @@ function renderBrowseShell(){
   });
   const gb=$('browse_guide_btn'); if(gb) gb.addEventListener('click', openEpgGridFromBrowse);
   focusBrowse();
+}
+function renderBrowseCatsList(){
+  const el=$('browse_cats'); if(!el) return;
+  el.innerHTML = BROWSE.catList.map((c,i)=>
+    `<div class="browse_catrow" data-i="${i}"><span class="browse_catname">${c.name}</span><span class="browse_catcount">${c.count.toLocaleString()}</span></div>`
+  ).join('');
+  Array.from(el.querySelectorAll('.browse_catrow')).forEach((row,i)=>{
+    row.addEventListener('click', ()=>{ clearTimeout(_browseCatApplyTimer); BROWSE.catIdx=i; BROWSE.zone='cats'; applyBrowseCat(); });
+  });
+}
+// تطبيق التصنيف المختار فعليًا: يستبدل categoryIds ويعيد تحميل الشبكة من
+// الصفر (نفس مبدأ البحث — فلترة جديدة = تحميل كامل جديد، مش تحديث جزئي)
+function applyBrowseCat(){
+  const c=BROWSE.catList[BROWSE.catIdx]; if(!c) return;
+  BROWSE.categoryIds=c.id; BROWSE.search=''; BROWSE.idx=0;
+  const si=$('browse_search_input'); if(si) si.value='';
+  BROWSE.total=nativeCatalogCount(BROWSE.type, BROWSE.categoryIds);
+  loadBrowsePage(true);
+  focusBrowse();
+}
+// معالجة السرعة لقائمة التصنيفات: التمرير السريع فوق/تحت بالريموت يحدّث
+// التظليل البصري فورًا بس (رخيص)، وتطبيق الفلترة الفعلية (استعلام + إعادة بناء
+// الشبكة) مؤجّل بمهلة استقرار قصيرة — نفس مبدأ maybeLoadBrowseMore بالضبط
+let _browseCatApplyTimer=null, _browseCatApplyGen=0;
+function focusBrowseCatsHighlightOnly(){
+  clearFoc();
+  const rows=Array.from(document.querySelectorAll('#browse_cats .browse_catrow'));
+  rows.forEach((r,i)=>r.classList.toggle('foc', i===BROWSE.catIdx));
+  const el=rows[BROWSE.catIdx]; if(el) el.scrollIntoView({block:'nearest'});
+}
+function scheduleBrowseCatApply(){
+  clearTimeout(_browseCatApplyTimer);
+  const myGen=++_browseCatApplyGen, myIdx=BROWSE.catIdx, myType=BROWSE.type;
+  _browseCatApplyTimer=setTimeout(()=>{
+    if(myGen!==_browseCatApplyGen) return; // المستخدم تحرّك مرة ثانية قبل ما يستقر
+    if(screen!=='browse' || BROWSE.type!==myType || BROWSE.catIdx!==myIdx) return;
+    applyBrowseCat();
+  }, 180);
 }
 
 function startBrowseData(){
@@ -1601,6 +1692,9 @@ window.onCatalogImportDone = function(type, total, error){
   BROWSE.importing=false;
   if(error){ setBrowseStatus('Could not load catalog: '+error); return; }
   BROWSE.total=nativeCatalogCount(BROWSE.type, BROWSE.categoryIds);
+  // أول استيراد فعلي لهاد النوع — عدّات قائمة التصنيفات كانت صفر وقت الفتح،
+  // هلأ نعيد حسابها بالأرقام الحقيقية ونعيد رسم القائمة الجانبية
+  if(BROWSE.showCats){ BROWSE.catList=buildBrowseCatList(); renderBrowseCatsList(); if(BROWSE.zone==='cats') focusBrowse(); }
   loadBrowsePage(true);
 };
 
@@ -1697,6 +1791,11 @@ function applyEpgToGridCards(){
 }
 function focusBrowse(){
   clearFoc();
+  if(BROWSE.zone==='cats'){
+    const rows=Array.from(document.querySelectorAll('#browse_cats .browse_catrow'));
+    const el=rows[BROWSE.catIdx]; if(el){ el.classList.add('foc'); el.scrollIntoView({block:'nearest'}); }
+    return;
+  }
   if(BROWSE.zone==='search'){ const el=$('browse_search_input'); if(el) el.classList.add('foc'); return; }
   const els=Array.from(document.querySelectorAll('#browse_grid .gcard'));
   const el=els[BROWSE.idx]; if(el){ el.classList.add('foc'); el.scrollIntoView({block:'nearest'}); }
@@ -1718,8 +1817,19 @@ function handleBrowseKey(e,K){
     return;
   }
   if(isBackKey(e)){ closeBrowse(); return; }
+  if(BROWSE.zone==='cats'){
+    if(K.K_UP){ if(BROWSE.catIdx>0){ BROWSE.catIdx--; focusBrowseCatsHighlightOnly(); scheduleBrowseCatApply(); } }
+    else if(K.K_DOWN){ if(BROWSE.catIdx<BROWSE.catList.length-1){ BROWSE.catIdx++; focusBrowseCatsHighlightOnly(); scheduleBrowseCatApply(); } }
+    else if(K.K_RIGHT || K.K_OK){
+      clearTimeout(_browseCatApplyTimer);
+      applyBrowseCat();
+      BROWSE.zone='search'; focusBrowse();
+    }
+    return;
+  }
   if(BROWSE.zone==='search'){
     if(K.K_DOWN && BROWSE.items.length){ BROWSE.zone='grid'; BROWSE.idx=0; focusBrowse(); }
+    else if(K.K_LEFT && BROWSE.showCats){ BROWSE.zone='cats'; focusBrowse(); }
     else if(K.K_OK){ browseEnterSearchEdit(); }
     return;
   }
@@ -1731,6 +1841,7 @@ function handleBrowseKey(e,K){
     if(BROWSE.idx+cols<BROWSE.items.length){ BROWSE.idx+=cols; focusBrowse(); maybeLoadBrowseMore(); }
   } else if(K.K_LEFT){
     if(BROWSE.idx%cols!==0){ BROWSE.idx--; focusBrowse(); }
+    else if(BROWSE.showCats){ BROWSE.zone='cats'; focusBrowse(); }
   } else if(K.K_RIGHT){
     if(BROWSE.idx<BROWSE.items.length-1){ BROWSE.idx++; focusBrowse(); maybeLoadBrowseMore(); }
   } else if(K.K_OK){
