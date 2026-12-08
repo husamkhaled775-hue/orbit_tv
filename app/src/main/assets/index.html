@@ -248,15 +248,16 @@
   .epg_block.foc{background:var(--accent);color:#1a0b00}
   .epg_empty{color:var(--txt-dim);font-style:italic;font-size:13px;display:flex;align-items:center;height:100%;padding-inline-start:10px}
 
-  /* ---------------- معاينة "طبقة العرض أثناء البث" (In-Player Overlay) ----------------
-     ما في مشغّل فيديو حقيقي بعد بـORBIT TV — هاي معاينة واجهة EPG فوق البث
-     (البرنامج الحالي + شريط تقدّم + التالي)، جاهزة فعليًا لتُربط بسطح فيديو
-     حقيقي لما يُبنى المشغّل؛ هلأ بتفتح فوق خلفية سوداء مع تنويه صريح بدل بث
-     حقيقي، بدون أي إيهام للمستخدم. */
-  #liveoverlay{position:fixed;inset:0;z-index:250;background:#000;display:flex;flex-direction:column;justify-content:flex-end}
+  /* ---------------- طبقة العرض أثناء البث المباشر (In-Player Overlay) ----------------
+     صارت فعليًا تقعد فوق فيديو حقيقي (PlayerView الأصلي تحت WebView — راجع
+     MainActivity.kt): خلفية الطبقة هون لازم تكون شفافة حتى الفيديو يبين من
+     تحتها، والمعلومات (اسم القناة/البرنامج الحالي) تقعد كبطاقة عاتمة فوقه بس
+     — مش تغطّي الشاشة كلها متل ما كان قبل بناء المشغّل. */
+  #liveoverlay{position:fixed;inset:0;z-index:250;background:transparent;display:flex;flex-direction:column;justify-content:flex-end;pointer-events:none}
   #liveoverlay.off{display:none}
-  .lo_noplayer{position:absolute;top:0;left:0;right:0;bottom:0;display:flex;align-items:center;justify-content:center;
-    color:rgba(255,255,255,.45);font-size:15px;text-align:center;padding:40px}
+  .lo_noplayer{position:absolute;top:16px;left:50%;transform:translateX(-50%);
+    color:rgba(255,255,255,.55);font-size:12.5px;text-align:center;padding:6px 14px;
+    background:rgba(0,0,0,.55);border-radius:8px}
   .lo_card{position:relative;z-index:2;margin:0 60px 60px;background:rgba(10,10,12,.82);border-radius:14px;
     padding:20px 26px;backdrop-filter:blur(6px)}
   .lo_chan{font-size:14px;color:var(--txt-dim);margin-bottom:4px}
@@ -265,6 +266,21 @@
   .lo_bar .lo_fill{height:100%;background:var(--accent)}
   .lo_next{font-size:13.5px;color:var(--txt-dim)}
   .lo_empty{font-size:14px;color:var(--txt-dim);font-style:italic}
+  /* ---------------- شاشة تشغيل الأفلام/المسلسلات (VOD Player) ----------------
+     نفس مبدأ #liveoverlay تمامًا: خلفية شفافة فوق الفيديو الأصلي، بس هون مع
+     شريط تقدّم زمني حقيقي (Seek) لأنه مو بث مباشر */
+  #player{position:fixed;inset:0;z-index:250;background:transparent;display:flex;flex-direction:column;justify-content:space-between;pointer-events:none}
+  #player.off{display:none}
+  .pl_top{margin:40px 60px 0}
+  .pl_title{font-size:20px;font-weight:800;background:rgba(10,10,12,.72);display:inline-block;
+    padding:8px 18px;border-radius:10px;backdrop-filter:blur(6px)}
+  .pl_status{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);
+    font-size:15px;color:#fff;background:rgba(0,0,0,.6);padding:14px 22px;border-radius:12px;text-align:center}
+  .pl_bottom{margin:0 60px 50px;background:rgba(10,10,12,.82);border-radius:14px;padding:16px 22px;backdrop-filter:blur(6px)}
+  .pl_bar{height:5px;border-radius:3px;background:rgba(255,255,255,.15);overflow:hidden;margin-bottom:10px}
+  .pl_bar .pl_fill{height:100%;background:var(--accent)}
+  .pl_time{font-size:13px;color:var(--txt-dim)}
+  .pl_live_badge{display:inline-block;color:#ff3d3d;font-weight:800;font-size:13px;letter-spacing:1px}
   /* اسم القناة/الفيلم/المسلسل كامل (يشمل أي لاحقة جودة بالاسم نفسه متل FHD/
      4K يحطها بعض المزوّدين) — سطرين بدل قص بسطر وحدة، ونفس منطق الـdir
      الصحيح لكل اسم لحاله (راجع isRtlText) */
@@ -358,6 +374,7 @@
   <div id="epg" class="off"></div>
 
   <div id="liveoverlay" class="off"></div>
+  <div id="player" class="off"></div>
 
   <div id="toast" style="position:fixed;left:50%;bottom:28px;transform:translateX(-50%) translateY(20px);
     background:rgba(20,20,24,.95);color:#fff;padding:10px 18px;border-radius:8px;font-size:14px;
@@ -620,6 +637,7 @@ document.addEventListener('keydown', function(e){
   if(screen==='settings'){ handleSettingsKey(e, {K_LEFT,K_RIGHT,K_UP,K_DOWN,K_OK}); return; }
   if(screen==='epg'){ handleEpgGridKey(e, {K_LEFT,K_RIGHT,K_UP,K_DOWN,K_OK}); return; }
   if(screen==='liveoverlay'){ handleLiveOverlayKey(e); return; }
+  if(screen==='player'){ handlePlayerKey(e, {K_LEFT,K_RIGHT,K_UP,K_DOWN,K_OK}); return; }
 
   if(zone==='nav'){
     if(K_UP){ moveNav(-1); }
@@ -1104,25 +1122,38 @@ function focusDetail(){
     const el=els[DET.epIdx]; if(el){ el.classList.add('foc'); el.scrollIntoView({inline:'nearest',block:'nearest',behavior:'smooth'}); }
   }
 }
+// تشغيل حلقة مسلسل معيّنة: كل حلقة إلها stream_id/ext خاص فيها (مختلف عن
+// الفيلم أو القناة)، فمنبني عنصر "مؤقت" بنفس شكل xtream.type='episode'
+// ومنمرره لنفس شاشة المشغّل (openPlayer) — ما في داعي شاشة منفصلة للحلقات
+function playSeriesEpisode(seriesItem, epIdx){
+  const eps=seriesItem.episodes;
+  if(!eps || !eps[epIdx]){ toast('Episode info is still loading — try again in a moment'); return; }
+  const ep=eps[epIdx];
+  if(ep.xtreamId==null){ toast('No stream found for this episode on the server'); return; }
+  openPlayer({
+    name: seriesItem.name+' — '+ep.name,
+    bg: seriesItem.bg, poster: ep.thumb||seriesItem.poster,
+    xtream: {type:'episode', stream_id:ep.xtreamId, ext:ep.ext||'mp4'}
+  });
+}
 function detailActivate(){
   const it=DET.item; if(!it) return;
   if(DET.zone==='actions'){
     const acts=detailActions(it); const a=acts[DET.actionIdx]; if(!a) return;
     if(a.id==='play'){
       if(it.kind==='live') openLiveOverlay(it);
-      else toast('Play — video player not built yet in this step');
+      else if(it.kind==='series') playSeriesEpisode(it, DET.epIdx);
+      else openPlayer(it);
     }
-    else if(a.id==='trailer') toast('Trailer — playback not built yet in this step');
+    else if(a.id==='trailer') toast('Trailer — no trailer source provided by this server for this title');
     else if(a.id==='next'){
       DET.epIdx=Math.min(it.episodes.length-1, DET.epIdx+1);
-      toast('Switched to '+it.episodes[DET.epIdx].name+' (demo only — no real playback yet)');
       renderDetail();
     } else if(a.id==='skip'){
       const s=SettingsStore.load(); SettingsStore.set({skipIntro:!s.skipIntro}); renderDetail();
     } else if(a.id==='fav'){ FavStore.toggle(it.id); renderDetail(); }
   } else if(DET.zone==='eps'){
-    const ep=it.episodes[DET.epIdx];
-    toast('Play '+ep.name+' — video player not built yet in this step');
+    playSeriesEpisode(it, DET.epIdx);
   }
 }
 function handleDetailKey(e,K){
@@ -1372,6 +1403,7 @@ async function enrichDetailIfNeeded(item){
         item.episodes=(eps[firstSeason]||[]).map(e=>({
           id:'e'+e.id, name:e.title||('Episode '+e.episode_num),
           duration:(e.info && e.info.duration)||'—', xtreamId:e.id,
+          ext:e.container_extension||'mp4',
           thumb:(e.info && e.info.movie_image)||''
         }));
       }
@@ -1961,26 +1993,55 @@ function handleEpgGridKey(e,K){
 }
 
 /* ============================================================
-   معاينة "طبقة العرض أثناء البث" (In-Player EPG Overlay) — البرنامج
-   الحالي + شريط تقدّم + البرنامج التالي، بالضبط زي المطلوب لما يضغط
-   المستخدم يمين/يسار/OK أثناء المشاهدة. بما إنه ما في مشغّل فيديو حقيقي
-   بعد بـORBIT TV (موثّق بكل خطوة سابقة)، هاي الشاشة تفتح فوق خلفية سوداء
-   مع تنويه صريح بدل بث حقيقي — منطق الـEPG نفسه شغّال وجاهز فعليًا
-   للربط بسطح فيديو حقيقي بمجرد ما يُبنى المشغّل، بدون أي إيهام للمستخدم
-   إنه في بث فعلي هلأ. ============================================================ */
-const LIVEOVERLAY = { item:null, fromScreen:'home' };
+   مشغّل فيديو حقيقي: بناء رابط البث من بيانات الدخول + نوع العنصر
+   (نفس بنية روابط Xtream Codes القياسية)، وتمريره مباشرة لـExoPlayer
+   عبر جسر Native.startPlayback — بشبكة أندرويد الأصلية، ما إله علاقة
+   بمشكلة CORS إطلاقًا (هاي خاصة بـfetch من المتصفح بس، راجع تعليق
+   Kotlin بالبروكسي). ============================================================ */
+function buildStreamUrl(creds, x){
+  if(!creds || !x) return null;
+  const base=String(creds.server||'').replace(/\/+$/,'');
+  const user=encodeURIComponent(creds.username||''), pass=encodeURIComponent(creds.password||'');
+  if(!base || !creds.username || !creds.password) return null;
+  if(x.type==='live') return `${base}/live/${user}/${pass}/${x.stream_id}.ts`;
+  if(x.type==='vod') return `${base}/movie/${user}/${pass}/${x.stream_id}.${x.ext||'mp4'}`;
+  if(x.type==='episode') return `${base}/series/${user}/${pass}/${x.stream_id}.${x.ext||'mp4'}`;
+  return null;
+}
+function fmtPlayerTime(ms){
+  if(!ms || ms<0) ms=0;
+  const s=Math.floor(ms/1000), h=Math.floor(s/3600), m=Math.floor((s%3600)/60), ss=s%60;
+  return (h>0?h+':':'')+(h>0?String(m).padStart(2,'0'):String(m))+':'+String(ss).padStart(2,'0');
+}
+
+/* ============================================================
+   طبقة العرض أثناء البث المباشر (In-Player EPG Overlay) — البرنامج
+   الحالي + شريط تقدّم + البرنامج التالي، تقعد كطبقة شفافة فوق فيديو
+   حقيقي يشتغل بالخلفية (PlayerView جوا MainActivity.kt، تحت WebView).
+   ============================================================ */
+const LIVEOVERLAY = { item:null, fromScreen:'home', state:'idle', errorMsg:null };
 function openLiveOverlay(item){
   // نفس مبدأ DET.fromScreen: المعاينة ممكن تُفتح من شاشة التفاصيل (زر Play)
   // أو من دليل البرامج الشبكي (يرجع لـ'browse' أصلًا قبل ما يفتحها) — نرجع
   // بالضبط لنفس الشاشة عند الرجوع
   LIVEOVERLAY.fromScreen = screen;
+  LIVEOVERLAY.item=item;
+  LIVEOVERLAY.state='buffering';
+  LIVEOVERLAY.errorMsg=null;
   screen='liveoverlay';
   pauseHeroRotation();
-  LIVEOVERLAY.item=item;
   $('liveoverlay').classList.remove('off');
   renderLiveOverlay();
+  const creds=CredsStore.load();
+  const url=buildStreamUrl(creds, item.xtream);
+  if(!url){ toast('Log in first'); closeLiveOverlay(); return; }
+  try{
+    if(window.Native && window.Native.startPlayback) window.Native.startPlayback(url);
+    else { LIVEOVERLAY.state='nopreview'; renderLiveOverlay(); }
+  }catch(e){ LIVEOVERLAY.state='error'; LIVEOVERLAY.errorMsg=String(e); renderLiveOverlay(); }
 }
 function closeLiveOverlay(){
+  try{ if(window.Native && window.Native.stopPlayback) window.Native.stopPlayback(); }catch(e){}
   $('liveoverlay').classList.add('off');
   if(LIVEOVERLAY.fromScreen==='detail' && DET.item){ screen='detail'; focusDetail(); return; }
   if(LIVEOVERLAY.fromScreen==='browse'){ screen='browse'; focusBrowse(); return; }
@@ -2000,13 +2061,80 @@ function renderLiveOverlay(){
       <div class="lo_bar"><div class="lo_fill" style="width:${pct.toFixed(0)}%"></div></div>
       ${info.next ? `<div class="lo_next">Next: ${info.next.title}</div>` : ''}`;
   }
-  $('liveoverlay').innerHTML = `
-    <div class="lo_noplayer">▶ Live playback isn't built yet in this step — this is a working preview of the program-guide overlay that will sit over the real video once the player exists.</div>
+  let badge='';
+  if(LIVEOVERLAY.state==='buffering') badge=`<div class="lo_noplayer">Buffering…</div>`;
+  else if(LIVEOVERLAY.state==='error') badge=`<div class="lo_noplayer">⚠ ${LIVEOVERLAY.errorMsg||'Playback error — check the connection/subscription'}</div>`;
+  else if(LIVEOVERLAY.state==='nopreview') badge=`<div class="lo_noplayer">Preview mode — native player bridge not available here</div>`;
+  $('liveoverlay').innerHTML = `${badge}
     <div class="lo_card"><div class="lo_chan">${it.name}</div>${body}</div>`;
 }
 function handleLiveOverlayKey(e){
   if(isBackKey(e)) closeLiveOverlay();
 }
+
+/* ============================================================
+   شاشة تشغيل الأفلام/المسلسلات (VOD Player) — نفس مبدأ #liveoverlay
+   تمامًا، بس مع شريط تقدّم زمني حقيقي وتحكم Seek (مو بث مباشر)
+   ============================================================ */
+const PLAYER = { item:null, fromScreen:'home', state:'idle', errorMsg:null, posMs:0, durMs:0 };
+function openPlayer(item){
+  const creds=CredsStore.load();
+  const url=buildStreamUrl(creds, item.xtream);
+  if(!url){ toast('Log in first'); return; }
+  PLAYER.item=item; PLAYER.fromScreen=screen; PLAYER.state='buffering';
+  PLAYER.errorMsg=null; PLAYER.posMs=0; PLAYER.durMs=0;
+  screen='player';
+  pauseHeroRotation();
+  $('player').classList.remove('off');
+  renderPlayer();
+  try{
+    if(window.Native && window.Native.startPlayback) window.Native.startPlayback(url);
+    else { PLAYER.state='nopreview'; renderPlayer(); }
+  }catch(e){ PLAYER.state='error'; PLAYER.errorMsg=String(e); renderPlayer(); }
+}
+function closePlayer(){
+  try{ if(window.Native && window.Native.stopPlayback) window.Native.stopPlayback(); }catch(e){}
+  $('player').classList.add('off');
+  if(PLAYER.fromScreen==='detail' && DET.item){ screen='detail'; focusDetail(); return; }
+  if(PLAYER.fromScreen==='browse'){ screen='browse'; focusBrowse(); return; }
+  screen='home'; focusNav();
+}
+function renderPlayer(){
+  const it=PLAYER.item; if(!it) return;
+  const pct = PLAYER.durMs>0 ? Math.max(0, Math.min(100, (PLAYER.posMs/PLAYER.durMs)*100)) : 0;
+  let status='';
+  if(PLAYER.state==='buffering') status=`<div class="pl_status">Buffering…</div>`;
+  else if(PLAYER.state==='error') status=`<div class="pl_status">⚠ ${PLAYER.errorMsg||'Playback error — check the connection/subscription'}</div>`;
+  else if(PLAYER.state==='nopreview') status=`<div class="pl_status">Preview mode — native player bridge not available here</div>`;
+  $('player').innerHTML = `
+    <div class="pl_top"><div class="pl_title">${it.name}</div></div>
+    ${status}
+    <div class="pl_bottom">
+      <div class="pl_bar"><div class="pl_fill" style="width:${pct.toFixed(1)}%"></div></div>
+      <div class="pl_time">${fmtPlayerTime(PLAYER.posMs)} / ${fmtPlayerTime(PLAYER.durMs)}</div>
+    </div>`;
+}
+function handlePlayerKey(e, K){
+  if(isBackKey(e)){ closePlayer(); return; }
+  if(K.K_OK){
+    try{
+      if(PLAYER.state==='playing'){ Native.pausePlayback(); } else { Native.resumePlayback(); }
+    }catch(err){}
+    return;
+  }
+  if(K.K_LEFT){ try{ Native.seekByPlayback(-10000); }catch(err){} return; }
+  if(K.K_RIGHT){ try{ Native.seekByPlayback(10000); }catch(err){} return; }
+}
+// يُنادى من Kotlin (MainActivity.notifyPlayerState) بعد كل تغيّر حالة فعلي
+// بالمشغّل — نفس أسلوب window.onCatalogImportDone/onEpgImportDone الموجود
+// أصلًا، منطق موحّد عبر كل التطبيق لتواصل Kotlin->JS
+window.onPlayerState = function(state, errorMsg, posMs, durMs){
+  if(screen==='liveoverlay'){
+    LIVEOVERLAY.state=state; LIVEOVERLAY.errorMsg=errorMsg; renderLiveOverlay();
+  } else if(screen==='player'){
+    PLAYER.state=state; PLAYER.errorMsg=errorMsg; PLAYER.posMs=posMs||0; PLAYER.durMs=durMs||0; renderPlayer();
+  }
+};
 
 /* ---------------- تجاوز ترجمة WebView لمفاتيح الريموت (من Kotlin) ----------------
    نفس الآلية المثبتة بمشاريع سابقة، مكتوبة من جديد: نبني KeyboardEvent بأنفسنا
@@ -2064,6 +2192,7 @@ window.onNativeBackKey = function(){
   if(screen==='detail'){ closeDetail(); return true; }
   if(screen==='epg'){ closeEpgGrid(); return true; }
   if(screen==='liveoverlay'){ closeLiveOverlay(); return true; }
+  if(screen==='player'){ closePlayer(); return true; }
   if(screen==='settings'){
     if(SET.zone==='pin'){ SET.cat='lock'; SET.zone='content'; SET.contentFoc=0; renderSetContent(); focusSetContent(); return true; }
     if(SET.zone==='content'){ SET.zone='side'; focusSetSide(); return true; }

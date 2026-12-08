@@ -4,7 +4,9 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
 import android.content.SharedPreferences
+import android.graphics.Color
 import android.os.Bundle
+import android.view.Gravity
 import android.view.WindowManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
@@ -12,6 +14,12 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.FrameLayout
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.PlayerView
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import java.io.ByteArrayInputStream
@@ -73,6 +81,57 @@ class MainActivity : Activity() {
 
     private lateinit var web: WebView
 
+    // ---------------- مشغّل فيديو حقيقي (ExoPlayer/Media3) ----------------
+    // PlayerView يقعد تحت WebView بنفس حاوية FrameLayout (مش Activity منفصلة):
+    // هيك نفس البنية الحالية (شاشة وحدة، كل التنقل بالـD-pad والـBack عبر نفس
+    // dispatchKeyEvent/onBackPressed) تضل شغالة متل ما هي، وواجهة الـHTML
+    // (شريط EPG، أزرار التحكم...) تقعد فوق الفيديو كطبقة شفافة. WebView نفسه
+    // لازم يصير خلفيته شفافة وقت التشغيل حتى الفيديو يبين من تحته — هاد بالضبط
+    // قيد تقني حقيقي بمعمارية "WebView فوق فيديو أصلي"، مش اختيار تصميم.
+    private var exo: ExoPlayer? = null
+    private lateinit var playerView: PlayerView
+    private var playerRequestGen = 0
+
+    private fun ensurePlayer(): ExoPlayer {
+        exo?.let { return it }
+        val p = ExoPlayer.Builder(this).build()
+        playerView.player = p
+        p.addListener(object : Player.Listener {
+            override fun onPlaybackStateChanged(state: Int) {
+                val s = when (state) {
+                    Player.STATE_BUFFERING -> "buffering"
+                    Player.STATE_READY -> if (p.playWhenReady) "playing" else "paused"
+                    Player.STATE_ENDED -> "ended"
+                    else -> "idle"
+                }
+                notifyPlayerState(s, null)
+            }
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                if (isPlaying) notifyPlayerState("playing", null)
+            }
+            override fun onPlayerError(error: PlaybackException) {
+                notifyPlayerState("error", error.message ?: "Playback error")
+            }
+        })
+        exo = p
+        return p
+    }
+
+    private fun notifyPlayerState(state: String, errorMsg: String?) {
+        runOnUiThread {
+            try {
+                val errJs = if (errorMsg == null) "null" else org.json.JSONObject.quote(errorMsg)
+                val posMs = exo?.currentPosition ?: 0L
+                val durMs = exo?.duration?.takeIf { it > 0 } ?: 0L
+                web.evaluateJavascript(
+                    "(function(){ if(window.onPlayerState) window.onPlayerState(" +
+                        org.json.JSONObject.quote(state) + "," + errJs + "," + posMs + "," + durMs + "); })();",
+                    null
+                )
+            } catch (ignored: Throwable) { }
+        }
+    }
+
     // حد أقصى عملي لحجم كاش WebView (صور + طلبات شبكة) على القرص — افتراضي
     // 250MB (منتصف المدى 150-300MB المقترح). أندرويد الحديث ما بوفّر API رسمي
     // لتحديد سقف كاش WebView الداخلي (Chromium) مباشرة، ولا لحذف أقدم عنصر
@@ -103,7 +162,21 @@ class MainActivity : Activity() {
         web = WebView(this)
         web.isFocusable = true
         web.isFocusableInTouchMode = true
-        setContentView(web)
+        // شفاف صراحة: لما الفيديو يشتغل، الـHTML (شريط التحكم/دليل البرامج)
+        // لازم يقعد كطبقة شفافة فوق الفيديو الحقيقي تحته، مش يغطّيه بخلفية
+        // سوليدة. الصفحة نفسها (body) عندها خلفية سوليدة بكل الشاشات العادية،
+        // وبتصير شفافة جزئيًا بس بشاشة التشغيل (راجع #liveoverlay بـindex.html)
+        web.setBackgroundColor(Color.TRANSPARENT)
+
+        playerView = PlayerView(this).apply {
+            useController = false // التحكم كله من واجهتنا بالـD-pad، مش شريط ExoPlayer الجاهز
+            setKeepContentOnPlayerReset(true)
+        }
+
+        val root = FrameLayout(this)
+        root.addView(playerView, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT, Gravity.CENTER))
+        root.addView(web, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        setContentView(root)
         hideBars()
         enforceWebViewCacheLimit()
 
@@ -322,6 +395,54 @@ class MainActivity : Activity() {
         }
         @JavascriptInterface
         fun clearEpg() { try { epgDb.clearAll() } catch (e: Exception) { } }
+
+        // ---------------- مشغّل فيديو حقيقي (ExoPlayer) ----------------
+        // رابط البث (http://server/live|movie|series/user/pass/id.ext) يتبنى
+        // كامل بالجافاسكربت من بيانات الدخول + نوع العنصر (نفس منطق بناء روابط
+        // player_api.php الموجود أصلًا)، وهون منمرره مباشرة لـExoPlayer بشبكة
+        // أندرويد الأصلية — ما إله علاقة بمشكلة CORS إطلاقًا (هاي خاصة بـ
+        // fetch من المتصفح بس)، فما في داعي يمر عبر بروكسي proxy.local.
+        @JavascriptInterface
+        fun startPlayback(url: String) {
+            runOnUiThread {
+                try {
+                    playerRequestGen++
+                    val myGen = playerRequestGen
+                    val p = ensurePlayer()
+                    p.stop()
+                    p.clearMediaItems()
+                    p.setMediaItem(MediaItem.fromUri(url))
+                    p.prepare()
+                    p.playWhenReady = true
+                    if (myGen == playerRequestGen) notifyPlayerState("buffering", null)
+                } catch (e: Exception) {
+                    notifyPlayerState("error", e.message ?: "Could not start playback")
+                }
+            }
+        }
+        @JavascriptInterface
+        fun pausePlayback() { runOnUiThread { try { exo?.playWhenReady = false } catch (ignored: Throwable) { } } }
+        @JavascriptInterface
+        fun resumePlayback() { runOnUiThread { try { exo?.playWhenReady = true } catch (ignored: Throwable) { } } }
+        @JavascriptInterface
+        fun seekPlayback(positionMs: Long) { runOnUiThread { try { exo?.seekTo(positionMs) } catch (ignored: Throwable) { } } }
+        @JavascriptInterface
+        fun seekByPlayback(deltaMs: Long) {
+            runOnUiThread {
+                try {
+                    val p = exo ?: return@runOnUiThread
+                    val target = (p.currentPosition + deltaMs).coerceAtLeast(0L)
+                    p.seekTo(target)
+                } catch (ignored: Throwable) { }
+            }
+        }
+        @JavascriptInterface
+        fun stopPlayback() {
+            runOnUiThread {
+                playerRequestGen++
+                try { exo?.stop(); exo?.clearMediaItems() } catch (ignored: Throwable) { }
+            }
+        }
     }
 
     // قائمة سماح ضيقة ومحددة لأزرار التنقل فقط (D-Pad/OK) — نكتب حدث
@@ -390,5 +511,20 @@ class MainActivity : Activity() {
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) hideBars()
+    }
+
+    // نوقف التشغيل الفعلي (نص إشارة الشبكة/الديكودر) لما التطبيق يروح للخلفية
+    // — ما منحرر ExoPlayer بالكامل هون (onDestroy أسفل) حتى رجوع المستخدم
+    // السريع (تبديل تطبيقات) ما يضطر يعيد تحميل الرابط من الصفر، بس التشغيل
+    // الفعلي (playWhenReady) لازم يوقف احترامًا لاستهلاك الشبكة/البطارية
+    override fun onPause() {
+        super.onPause()
+        try { exo?.playWhenReady = false } catch (ignored: Throwable) { }
+    }
+
+    override fun onDestroy() {
+        try { exo?.release() } catch (ignored: Throwable) { }
+        exo = null
+        super.onDestroy()
     }
 }

@@ -41,6 +41,13 @@ dependencies {
     // لتخزين بيانات تسجيل دخول Xtream (سيرفر/يوزر/باسورد) مشفّرة على الجهاز —
     // نفس الأسلوب المثبت بمشاريع سابقة، مكتوب من جديد هون
     implementation("androidx.security:security-crypto:1.1.0-alpha06")
+    // مشغّل فيديو حقيقي (ExoPlayer عبر Media3) — يدعم MPEG-TS (الصيغة الأشيع
+    // بسيرفرات Xtream لايف) أصلًا بدون مكتبة إضافية، وHLS (m3u8) عبر الموديول
+    // المخصّص. PlayerView (media3-ui) بدون أي تحكمات افتراضية ظاهرة — التحكم
+    // كله من واجهتنا نفسها بالـD-pad، مش من شريط تحكم ExoPlayer الجاهز.
+    implementation(libs.androidx.media3.exoplayer)
+    implementation(libs.androidx.media3.exoplayer.hls)
+    implementation(libs.androidx.media3.ui)
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(libs.androidx.junit)
