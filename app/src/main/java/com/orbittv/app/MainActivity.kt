@@ -7,6 +7,7 @@ import android.content.SharedPreferences
 import android.graphics.Color
 import android.os.Bundle
 import android.view.Gravity
+import android.view.LayoutInflater
 import android.view.WindowManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
@@ -18,6 +19,7 @@ import android.widget.FrameLayout
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import androidx.security.crypto.EncryptedSharedPreferences
@@ -94,7 +96,13 @@ class MainActivity : Activity() {
 
     private fun ensurePlayer(): ExoPlayer {
         exo?.let { return it }
-        val p = ExoPlayer.Builder(this).build()
+        // setEnableDecoderFallback(true): لو فشل الـhardware decoder الافتراضي
+        // بفك تشفير H.264/HEVC على جهاز معيّن (شائع ببعض صناديق IPTV/أجهزة
+        // Android TV الرخيصة)، ExoPlayer يرجع تلقائيًا لمحاولة decoder بديل
+        // (software) بدل ما يفشل التشغيل كليًا بصمت أو برسالة خطأ غير واضحة.
+        val renderersFactory = DefaultRenderersFactory(this)
+            .setEnableDecoderFallback(true)
+        val p = ExoPlayer.Builder(this, renderersFactory).build()
         playerView.player = p
         p.addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(state: Int) {
@@ -168,10 +176,13 @@ class MainActivity : Activity() {
         // وبتصير شفافة جزئيًا بس بشاشة التشغيل (راجع #liveoverlay بـindex.html)
         web.setBackgroundColor(Color.TRANSPARENT)
 
-        playerView = PlayerView(this).apply {
-            useController = false // التحكم كله من واجهتنا بالـD-pad، مش شريط ExoPlayer الجاهز
-            setKeepContentOnPlayerReset(true)
-        }
+        // لازم نبنيه من XML (res/layout/player_view.xml) مش PlayerView(this)
+        // المباشر، عشان نقدر نحدد app:surface_type="texture_view" — راجع
+        // التعليق المفصّل بذلك الملف لسبب هالقرار (علّة "صوت بدون صورة"
+        // الحقيقية المكتشفة من جهاز المستخدم).
+        playerView = LayoutInflater.from(this).inflate(R.layout.player_view, null) as PlayerView
+        playerView.useController = false // التحكم كله من واجهتنا بالـD-pad، مش شريط ExoPlayer الجاهز
+        playerView.setKeepContentOnPlayerReset(true)
 
         val root = FrameLayout(this)
         root.addView(playerView, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT, Gravity.CENTER))

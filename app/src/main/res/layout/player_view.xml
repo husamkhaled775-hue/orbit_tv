@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  PlayerView الحقيقي للفيديو (ExoPlayer/Media3) — لازم يتبنى هون بملف XML
+  (مش برمجيًا PlayerView(context) بالكود المجرّد) عشان نقدر نحدد
+  app:surface_type="texture_view" صراحة.
+
+  السبب: الافتراضي (surface_type غير محدد) هو SURFACE_VIEW، واللي بيرسم
+  بطبقة Surface منفصلة يديرها SurfaceFlinger/الـhardware overlay خارج شجرة
+  الرسم العادية لباقي الواجهة. بمعماريتنا (WebView شفاف فوق الفيديو بنفس
+  FrameLayout)، هاد بيسبب بالضبط العلّة اللي وصلنا تقرير حقيقي فيها من جهاز
+  المستخدم: الصوت يشتغل والوقت يتحرك، بس الصورة تضل سودا تمامًا — لأن طبقة
+  الـSurfaceView ما بتترکّب صح مع طبقة الـWebView الشفافة فوقها على هالفئة
+  من الأجهزة (TV Box/Android TV). TEXTURE_VIEW يرسم الفيديو كجزء طبيعي من
+  شجرة العرض نفسها (متل أي View عادي، عبر GPU texture)، فبيترکّب صح مع أي
+  طبقة شفافة فوقه أو تحته — هاد الحل القياسي المعروف لهالمشكلة بالضبط.
+  الكلفة: استهلاك بطارية/معالجة أعلى شوي من SurfaceView، وما بيدعم مسار
+  فيديو محمي بـDRM — غير مهم هون لأن البث عندنا غير محمي (Xtream عادي).
+-->
+<androidx.media3.ui.PlayerView
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/player_view"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@android:color/black"
+    app:surface_type="texture_view"
+    app:use_controller="false"
+    app:keep_content_on_player_reset="true" />
