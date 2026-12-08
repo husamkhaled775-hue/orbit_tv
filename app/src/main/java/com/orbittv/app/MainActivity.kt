@@ -10,10 +10,14 @@ import android.webkit.WebViewClient
 
 /**
  * ORBIT TV — مشروع Android جديد بالكامل (صفر كود منقول من أي مشروع سابق)،
- * مبني خطوة خطوة حسب توجيه المستخدم المباشر. هاي النسخة الأولى: WebView فارغة
- * تحمّل index.html فقط (شاشة ترحيب بسيطة)، بدون أي منطق Xtream/تسجيل دخول،
- * بدون منطق ريموت خاص، وبدون مشغّل فيديو بعد — كل هذا رح يُضاف تباعًا كل ما
- * جاء أمر محدد له.
+ * مبني خطوة خطوة حسب توجيه المستخدم المباشر. هاي الخطوة: شاشة الهوم بنظام
+ * Plex (شريط جانبي + بانر رئيسي + صفوف بوسترات ببيانات تجريبية)، لسا بدون أي
+ * منطق Xtream/تسجيل دخول حقيقي ولا مشغّل فيديو.
+ *
+ * تمت إضافة تجاوز ترجمة WebView الداخلية لمفاتيح الريموت (dispatchKeyEvent
+ * أسفل) بالذات بهاي الخطوة، كتابة جديدة بالكامل (مش كود منقول) بس بنفس
+ * الأسلوب المثبت نجاحه بمشاريع سابقة: بدونها التنقل بالريموت جوا WebView غير
+ * موثوق على هاي الفئة من أجهزة أندرويد TV، وهذا قيد تقني حقيقي، مش تصميم بديل.
  */
 class MainActivity : Activity() {
 
@@ -39,6 +43,38 @@ class MainActivity : Activity() {
         }
         web.webViewClient = WebViewClient()
         web.loadUrl("file:///android_asset/index.html")
+    }
+
+    // قائمة سماح ضيقة ومحددة لأزرار التنقل فقط (D-Pad/OK) — نكتب حدث
+    // KeyboardEvent بأنفسنا ونبعته مباشرة لـdocument، متجاوزين ترجمة WebView
+    // الداخلية لـKeyEvent->DOM (غير موثوقة على هالفئة من الأجهزة)، بدل تمرير
+    // الحدث الأصلي لـWebView. أي كود زر غير مُدرج هون (أحرف/أرقام الكتابة
+    // الفعلية) يمر بطريقه العادي لصفحة الويب، فالكتابة بحقول النص لاحقًا لن
+    // تتأثر.
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        when (event.keyCode) {
+            android.view.KeyEvent.KEYCODE_DPAD_UP,
+            android.view.KeyEvent.KEYCODE_DPAD_DOWN,
+            android.view.KeyEvent.KEYCODE_DPAD_LEFT,
+            android.view.KeyEvent.KEYCODE_DPAD_RIGHT,
+            android.view.KeyEvent.KEYCODE_DPAD_CENTER,
+            android.view.KeyEvent.KEYCODE_ENTER,
+            android.view.KeyEvent.KEYCODE_NUMPAD_ENTER,
+            android.view.KeyEvent.KEYCODE_MENU,
+            android.view.KeyEvent.KEYCODE_INFO,
+            android.view.KeyEvent.KEYCODE_GUIDE -> {
+                if (!web.hasFocus()) web.requestFocus()
+                try {
+                    web.evaluateJavascript(
+                        "(function(){ if(window.onNativeNavKey) window.onNativeNavKey(" +
+                            event.keyCode + "," + event.action + "); })();",
+                        null
+                    )
+                } catch (ignored: Throwable) { }
+                return true
+            }
+        }
+        return super.dispatchKeyEvent(event)
     }
 
     private fun hideBars() {
