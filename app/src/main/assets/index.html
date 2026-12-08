@@ -209,11 +209,11 @@
     font-size:13.5px;font-weight:700;cursor:pointer;white-space:nowrap}
   .browse_status{padding-inline:104px 40px;padding-block:0 12px;font-size:13px;color:var(--txt-dim);flex-shrink:0}
   .browse_scroll{flex:1;overflow-y:auto;padding-inline:104px 40px;padding-block:0 40px}
-  .browse_grid{display:grid;grid-template-columns:repeat(6,1fr);gap:16px}
+  .browse_grid{display:grid;grid-template-columns:repeat(12,1fr);gap:10px}
   .browse_empty{grid-column:1/-1;padding:60px 20px;text-align:center;color:var(--txt-dim);font-size:16px}
   .gcard{cursor:pointer}
   /* بوسترات الأفلام/المسلسلات داخل Browse: نفس نسبة 2:3 + CenterCrop */
-  .gcard .gposter{width:100%;aspect-ratio:2/3;border-radius:8px;box-shadow:0 4px 14px rgba(0,0,0,.4);
+  .gcard .gposter{width:100%;aspect-ratio:2/3;border-radius:6px;box-shadow:0 3px 10px rgba(0,0,0,.4);
     background-size:cover;background-position:center}
   /* أيقونات القنوات (Live): إطار مربّع 1:1 موحّد + FitCenter حتى يظهر
      شعار القناة كامل بدون قص حروفه أو أطرافه، فوق خلفية محايدة خفيفة
@@ -257,13 +257,13 @@
   .lo_bar .lo_fill{height:100%;background:var(--accent)}
   .lo_next{font-size:13.5px;color:var(--txt-dim)}
   .lo_empty{font-size:14px;color:var(--txt-dim);font-style:italic}
-  .gcard .gname{margin-top:7px;font-size:13px;color:var(--txt-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .gcard .gname{margin-top:5px;font-size:11px;color:var(--txt-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   /* سطر "البرنامج الحالي" تحت اسم القناة + شريط تقدّم زمني رفيع */
-  .gepg{margin-top:3px;font-size:11.5px;color:var(--txt-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .gepg{margin-top:2px;font-size:9.5px;color:var(--txt-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .gepg.none{opacity:.55;font-style:italic}
-  .gepgbar{height:3px;border-radius:2px;background:rgba(255,255,255,.12);margin-top:4px;overflow:hidden}
+  .gepgbar{height:2.5px;border-radius:2px;background:rgba(255,255,255,.12);margin-top:3px;overflow:hidden}
   .gepgbar .gepgfill{height:100%;background:var(--accent)}
-  .gcard.foc .gposter{outline:2.5px solid var(--accent)}
+  .gcard.foc .gposter{outline:2px solid var(--accent)}
   .gcard.foc .gname{color:#fff}
 </style>
 </head>
@@ -1510,7 +1510,7 @@ function handleLoginKey(e, K){
    (window.__TEST_CATALOG__) يعبّيها الاختبار نفسه — المسار الحقيقي دايمًا
    عبر Native.queryCatalog/importCatalogAsync/catalogCount.
    ============================================================ */
-const BROWSE_COLS = 6;
+const BROWSE_COLS = 12; // طلب تصغير حجم بطاقات البوستر/القنوات إلى النصف تقريبًا — راجع .browse_grid
 const BROWSE = { type:null, categoryIds:'', title:'', search:'', items:[], offset:0, limit:60,
   total:0, zone:'search', idx:0, importing:false, editing:false,
   // قائمة التصنيفات (Categories) الجانبية — تظهر بس لما ندخل قسم كامل (لايف/
