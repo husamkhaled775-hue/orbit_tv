@@ -70,6 +70,28 @@ class MainActivity : Activity() {
 
     private lateinit var web: WebView
 
+    // حد أقصى عملي لحجم كاش WebView (صور + طلبات شبكة) على القرص — افتراضي
+    // 250MB (منتصف المدى 150-300MB المقترح). أندرويد الحديث ما بوفّر API رسمي
+    // لتحديد سقف كاش WebView الداخلي (Chromium) مباشرة، ولا لحذف أقدم عنصر
+    // فيه لحاله بأمان (بنية فهرسة داخلية معقدة لو لمسناها يدويًا ممكن تتلف)،
+    // فالحل العملي الآمن المطبّق هون: نقيس حجم مجلد الكاش عند كل إقلاع
+    // للتطبيق، ولو تجاوز السقف نعمل تفريغ كامل (WebView.clearCache) بدل ما
+    // يضل يكبر بلا حدود. هاد قيد منصة حقيقي (Android/WebView)، مش تصميم بديل
+    // — تحكّم أدق (حذف الأقدم فقط تدريجيًا) بيحتاج محمّل صور خاص نتحكم فيه
+    // بالكامل (خارج نطاق هاي الخطوة التي تعتمد على كاش WebView المدمج).
+    private fun enforceWebViewCacheLimit(maxBytes: Long = 250L * 1024 * 1024) {
+        try {
+            if (dirSize(cacheDir) > maxBytes) web.clearCache(true)
+        } catch (ignored: Exception) { }
+    }
+    private fun dirSize(f: java.io.File): Long {
+        if (!f.exists()) return 0L
+        if (f.isFile) return f.length()
+        var total = 0L
+        f.listFiles()?.forEach { total += dirSize(it) }
+        return total
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -80,6 +102,7 @@ class MainActivity : Activity() {
         web.isFocusableInTouchMode = true
         setContentView(web)
         hideBars()
+        enforceWebViewCacheLimit()
 
         web.settings.apply {
             javaScriptEnabled = true

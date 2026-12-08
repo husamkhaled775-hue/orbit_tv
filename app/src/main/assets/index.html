@@ -78,12 +78,18 @@
   .row .rhead{padding-block:0;padding-inline:104px 40px;font-size:17px;font-weight:700;margin-bottom:10px}
   .row .rscroll{display:flex;gap:14px;padding-inline:104px 40px;padding-block:0 10px;overflow:visible}
   .card{flex-shrink:0;width:168px;cursor:pointer;transform:scale(1);transition:transform .15s ease}
-  .card .poster{width:168px;height:94px;border-radius:8px;position:relative;overflow:hidden;
+  /* بوسترات الأفلام/المسلسلات: نسبة 2:3 الصحيحة + CenterCrop (تملأ
+     البطاقة بالكامل بدون تمديد ولا فراغات) */
+  .card .poster{width:168px;aspect-ratio:2/3;border-radius:8px;position:relative;overflow:hidden;
     box-shadow:0 4px 14px rgba(0,0,0,.4);display:flex;align-items:flex-end;padding:8px;
     font-size:12.5px;font-weight:700;color:rgba(255,255,255,.92);
-    text-shadow:0 1px 4px rgba(0,0,0,.7)}
+    text-shadow:0 1px 4px rgba(0,0,0,.7);background-size:cover;background-position:center}
   .card .cname{margin-top:7px;font-size:13px;color:var(--txt-dim);white-space:nowrap;
     overflow:hidden;text-overflow:ellipsis}
+  /* قنوات مباشرة ضمن صفوف الواجهة (تجهيز مسبق لشاشة Live Hub القادمة):
+     نفس منطق الشعار المربّع 1:1 + FitCenter */
+  .card.kind-live .poster{aspect-ratio:1/1;background-size:contain;background-position:center;
+    background-repeat:no-repeat;background-color:rgba(255,255,255,.06)}
   .card.foc{transform:scale(1.08)}
   .card.foc .poster{outline:2.5px solid var(--accent)}
   .card.foc .cname{color:var(--txt)}
@@ -148,7 +154,9 @@
   .det_eph{font-size:17px;font-weight:700;margin-bottom:12px}
   .det_eprow{display:flex;gap:14px;overflow-x:auto;padding-bottom:10px}
   .epcard{flex-shrink:0;width:168px;cursor:pointer}
-  .epthumb{width:168px;height:94px;border-radius:8px;box-shadow:0 4px 14px rgba(0,0,0,.4)}
+  /* صور الحلقات: خلفية/لقطة شاشة 16:9 + CenterCrop */
+  .epthumb{width:168px;height:94px;border-radius:8px;box-shadow:0 4px 14px rgba(0,0,0,.4);
+    background-size:cover;background-position:center}
   .epcard.foc .epthumb{outline:2.5px solid var(--accent)}
   .epname{margin-top:7px;font-size:13px;color:var(--txt-dim)}
   .epcard.foc .epname{color:#fff}
@@ -186,8 +194,14 @@
   .browse_scroll{flex:1;overflow-y:auto;padding-inline:104px 40px;padding-block:0 40px}
   .browse_grid{display:grid;grid-template-columns:repeat(6,1fr);gap:16px}
   .gcard{cursor:pointer}
-  .gcard .gposter{width:100%;aspect-ratio:16/9;border-radius:8px;box-shadow:0 4px 14px rgba(0,0,0,.4);
+  /* بوسترات الأفلام/المسلسلات داخل Browse: نفس نسبة 2:3 + CenterCrop */
+  .gcard .gposter{width:100%;aspect-ratio:2/3;border-radius:8px;box-shadow:0 4px 14px rgba(0,0,0,.4);
     background-size:cover;background-position:center}
+  /* أيقونات القنوات (Live): إطار مربّع 1:1 موحّد + FitCenter حتى يظهر
+     شعار القناة كامل بدون قص حروفه أو أطرافه، فوق خلفية محايدة خفيفة
+     (بدل الفراغ) لأن أغلب شعارات القنوات PNG شفافة */
+  .gcard.kind-live .gposter{aspect-ratio:1/1;background-size:contain;background-position:center;
+    background-repeat:no-repeat;background-color:rgba(255,255,255,.06)}
   .gcard .gname{margin-top:7px;font-size:13px;color:var(--txt-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .gcard.foc .gposter{outline:2.5px solid var(--accent)}
   .gcard.foc .gname{color:#fff}
@@ -287,6 +301,58 @@ function toast(msg){
   toast._t=setTimeout(()=>{ el.style.opacity='0'; el.style.transform='translateX(-50%) translateY(20px)'; },1800);
 }
 
+/* ============================================================
+   عرض الصور: مقاس مناسب + قص صحيح + صورة احتياطية + تحميل كسول
+   ============================================================
+   - CenterCrop (.img-cover) للبوسترات والخلفيات: تملأ البطاقة بالكامل
+     بدون تمديد ولا فراغات.
+   - FitCenter (.img-contain) لأيقونات القنوات/الفرق: الشعار كامل داخل
+     إطار موحّد بدون قص حروفه أو أطرافه، فوق خلفية محايدة خفيفة بدل
+     الفراغ (مفيد لشعارات PNG الشفافة).
+   - كل بطاقة تُبنى فورًا بخلفية الـgradient الاحتياطي (نفس أسلوب
+     العرض التجريبي الحالي)، وما منحمّل الصورة الحقيقية فوقه إلا لما
+     تقترب البطاقة من الظهور (IntersectionObserver) — نفس مبدأ
+     الـPagination بشاشة Browse بس على مستوى كل صورة لحالها. لو فشل
+     تحميل الصورة (رابط معطّل عند المزوّد/بطء الشبكة) منضل على الـgradient
+     الاحتياطي دون أي مربع فارغ أو أيقونة خطأ — هاد البديل الفعلي محل
+     "صورة افتراضية ثابتة" لأنه مافي أصلًا أصل/شعار جاهز بالمشروع؛ ممكن
+     نضيف صورة Placeholder حقيقية (شعار التطبيق) بخطوة لاحقة لو تفضّل. */
+const LazyImg = {
+  _io:null,
+  observer(){
+    if(this._io) return this._io;
+    this._io = new IntersectionObserver((entries)=>{
+      entries.forEach(en=>{
+        if(!en.isIntersecting) return;
+        this._io.unobserve(en.target);
+        this.load(en.target);
+      });
+    }, {root:null, rootMargin:'250px', threshold:0.01});
+    return this._io;
+  },
+  load(el){
+    const url = el.dataset.src; if(!url) return;
+    delete el.dataset.src;
+    const img = new Image();
+    img.onload = ()=>{ el.style.backgroundImage = `url('${url}')`; el.classList.add('img-loaded'); };
+    img.onerror = ()=>{ /* نبقى على الـgradient الاحتياطي بدون أي خطأ ظاهر للمستخدم */ };
+    img.src = url;
+  },
+  observe(el){ if(el && el.dataset && el.dataset.src) this.observer().observe(el); },
+  mount(root){ (root||document).querySelectorAll('[data-src]').forEach(el=>this.observe(el)); },
+  // لشاشات تُفتح عند الطلب فعليًا (التفاصيل/الحلقات) — نفس الحماية من
+  // الفراغ/الخطأ، بس بدون تأجيل لأن الشاشة نفسها ظهرت لتوّها
+  loadNow(el){ if(el && el.dataset && el.dataset.src) this.load(el); }
+};
+// مصدر الصورة (poster) + لون الاحتياطي (bg) دائمًا سوا — الاحتياطي ظاهر
+// فورًا، والصورة الحقيقية (لو موجودة) تتحمّل بكسل لاحقًا عبر data-src
+function lazyBgAttrs(it){
+  // background-image (مش الاختزال background) عشان ما نصفّر background-size/
+  // position المحدّدين على مستوى CSS (CenterCrop/FitCenter) — الاختزال
+  // background بيعيدهم لقيمتهم الافتراضية لو استُخدم هون
+  return it.poster ? `style="background-image:${it.bg}" data-src="${it.poster}"` : `style="background-image:${it.bg}"`;
+}
+
 /* ---------------- بيانات تجريبية (بديلة عن Xtream لهاي الخطوة فقط) ---------------- */
 const GRADIENTS = [
   'linear-gradient(135deg,#ff5a1f,#7a1fa2)', 'linear-gradient(135deg,#1f6fff,#00c2a8)',
@@ -327,13 +393,13 @@ function renderRows(){
     wrap.appendChild(sec);
     const sc=sec.querySelector('.rscroll');
     row.items.forEach((it,ii)=>{
-      const c=document.createElement('div'); c.className='card';
-        const posterStyle = it.poster ? `background-image:url('${it.poster}');background-size:cover;background-position:center` : `background:${it.bg}`;
-      c.innerHTML = `<div class="poster" style="${posterStyle}"></div><div class="cname">${it.name}</div>`;
+      const c=document.createElement('div'); c.className='card kind-'+(it.kind||'movie');
+      c.innerHTML = `<div class="poster" ${lazyBgAttrs(it)}></div><div class="cname">${it.name}</div>`;
       c.addEventListener('click', ()=>{ zone='row'; rowIdx=ri; itemIdx=ii; focusRowItem(); activateCurrent(); });
       sc.appendChild(c);
     });
   });
+  LazyImg.mount(wrap);
 }
 
 /* ---------------- البانر (Hero): دوران تلقائي + مزامنة مع التركيز ---------------- */
@@ -884,14 +950,13 @@ function renderDetail(){
   if(it.kind==='series'){
     epsHtml = `<div class="det_eph">Episodes</div><div class="det_eprow" id="det_eprow">` +
       it.episodes.map((e,i)=>`<div class="epcard" data-i="${i}">
-        <div class="epthumb" style="background:${it.bg}"></div>
+        <div class="epthumb" ${lazyBgAttrs({bg:it.bg, poster:e.thumb||''})}></div>
         <div class="epname">${e.name}${i===DET.epIdx?' ✓':''}</div>
         <div class="epdur">${e.duration}</div></div>`).join('') +
       `</div>`;
   }
-  const detBgStyle = it.poster ? `background-image:url('${it.poster}');background-size:cover;background-position:center` : `background:${it.bg}`;
   $('detail').innerHTML = `
-    <div class="det_bg" style="${detBgStyle}"></div>
+    <div class="det_bg" ${lazyBgAttrs(it)}></div>
     <div class="det_grad"></div>
     <div class="det_content">
       <div class="det_title">${it.name}</div>
@@ -903,6 +968,9 @@ function renderDetail(){
         `<div class="detbtn" data-i="${i}" data-id="${a.id}">${a.label}</div>`).join('')}</div>
       ${epsHtml}
     </div>`;
+  // شاشة التفاصيل تُفتح فعليًا الآن — نحمّل صورها فورًا (بدون تأجيل)
+  // بنفس آلية الحماية من الفراغ/الخطأ
+  $('detail').querySelectorAll('[data-src]').forEach(el=>LazyImg.loadNow(el));
   focusDetail();
 }
 function focusDetail(){
@@ -1103,7 +1171,8 @@ async function enrichDetailIfNeeded(item){
         const firstSeason=Object.keys(eps)[0];
         item.episodes=(eps[firstSeason]||[]).map(e=>({
           id:'e'+e.id, name:e.title||('Episode '+e.episode_num),
-          duration:(e.info && e.info.duration)||'—', xtreamId:e.id
+          duration:(e.info && e.info.duration)||'—', xtreamId:e.id,
+          thumb:(e.info && e.info.movie_image)||''
         }));
       }
       if(DET.item===item) renderDetail();
@@ -1385,12 +1454,12 @@ function renderBrowseGrid(){
   const grid=$('browse_grid'); if(!grid) return;
   grid.innerHTML='';
   BROWSE.items.forEach((it,i)=>{
-    const c=document.createElement('div'); c.className='gcard'; c.dataset.i=i;
-    const posterStyle = it.poster ? `background-image:url('${it.poster}');background-size:cover;background-position:center` : `background:${it.bg}`;
-    c.innerHTML = `<div class="gposter" style="${posterStyle}"></div><div class="gname">${it.name}</div>`;
+    const c=document.createElement('div'); c.className='gcard kind-'+(it.kind||'movie'); c.dataset.i=i;
+    c.innerHTML = `<div class="gposter" ${lazyBgAttrs(it)}></div><div class="gname">${it.name}</div>`;
     c.addEventListener('click', ()=>{ BROWSE.idx=i; BROWSE.zone='grid'; focusBrowse(); openDetail(BROWSE.items[i]); });
     grid.appendChild(c);
   });
+  LazyImg.mount(grid);
   focusBrowse();
 }
 function focusBrowse(){
