@@ -876,6 +876,13 @@ const SettingsStore = {
         s.extPlayerAutoMigrated=true;
         this.save(s);
       }
+      // طلب صريح من المستخدم: إعداد "External player" يصير بخيارين بس
+      // (Internal player / External player) بدل أربعة (Default/Any/VLC/MX)
+      // — مرجع شافه بتطبيق جاهز (ALARRAB 8K) وطلب نفس البساطة. أي قيمة
+      // قديمة محفوظة (auto/vlc/mx من قبل) بتتحوّل تلقائيًا لـ'external'،
+      // وبتضل تشتغل بنفس السلوك (تسليم الفيديو لمشغّل مثبّت تلقائيًا بدون
+      // نافذة اختيار — راجع openExternalPlayer بـMainActivity.kt).
+      if(s.externalPlayer && s.externalPlayer!=='default') s.externalPlayer='external';
       return s;
     }catch(e){ return this.defaults(); }
   },
@@ -968,8 +975,8 @@ const QUALITY_LABEL={auto:'Auto', '4k':'4K', fhd:'Full HD', hd:'HD'};
 // نسلّم الرابط لتطبيق فيديو خارجي مثبّت ومجرّب (VLC/MX Player) عبر Intent
 // — نفس الأسلوب المعتمد بمعظم تطبيقات Xtream التجارية. راجع
 // MainActivity.Bridge.openExternalPlayer للتنفيذ الفعلي.
-const EXTERNAL_PLAYERS=['default','auto','vlc','mx'];
-const EXTERNAL_PLAYER_LABEL={default:'Default (Built-in)', auto:'Any installed player (recommended)', vlc:'VLC Player', mx:'MX Player'};
+const EXTERNAL_PLAYERS=['default','external'];
+const EXTERNAL_PLAYER_LABEL={default:'Internal player', external:'External player'};
 const LIVE_STREAM_FORMATS=['ts','hls'];
 const LIVE_STREAM_FORMAT_LABEL={ts:'MPEG-TS', hls:'HLS (m3u8)'};
 function renderPlayerSettings(){
@@ -2499,7 +2506,7 @@ function buildStreamUrl(creds, x){
   if(x.type==='episode') return `${base}/series/${user}/${pass}/${x.stream_id}.${x.ext||'mp4'}`;
   return null;
 }
-// لو المستخدم اختار مشغّل خارجي (VLC/MX) بإعدادات المشغّل، نسلّمه الرابط
+// لو المستخدم اختار "External player" بإعدادات المشغّل، نسلّمه الرابط
 // مباشرة عبر Native.openExternalPlayer بدل ما نفتح شاشة التشغيل الداخلية
 // أصلًا — يرجع true لو سلّمنا التشغيل لمشغّل خارجي (المتصل ما لازم يكمل
 // بفتح الشاشة الداخلية بهالحالة)
