@@ -145,6 +145,15 @@ class MainActivity : Activity() {
     private var vlcFirstBufferingAtMs: Long = 0L
     private var vlcLastConnectMs: Long = -1L
     private var vlcLastBufferMs: Long = -1L
+    // bufferMs كان هو الغالب على startupMs (connectMs صغير جدًا) — يعني التأخير
+    // مش بالاتصال بالسيرفر، بل بمرحلة تجميع البيانات بعد الاتصال. هاد ما يفرّق
+    // بين سببين مختلفين تمامًا: (أ) خط الإنترنت/السيرفر ما يقدر يبعت البيانات
+    // بسرعة كافية (مشكلة شبكة حقيقية، مش بالتطبيق)، أو (ب) البيانات توصل
+    // بسرعة لكن libVLC/الجهاز يتأخر بمعالجتها. لمعرفة الفرق نقرأ إحصائيات VLC
+    // نفسها (inputBitrate الفعلي بالكيلوبت/ث) لحظة ما يبلش التشغيل.
+    private var vlcLastInputKbps: Float = -1f
+    private var vlcLastDemuxKbps: Float = -1f
+    private var vlcLastReadKB: Long = -1L
     private lateinit var vlcVideoLayout: VLCVideoLayout
     // ستارة سودة بسيطة فوق طبقة فيديو VLC — تظهر لحظة بدء أي تشغيل جديد
     // لتغطية آخر كادر من الفيلم السابق (راجع تعليق resetVlcEngine)، وتختفي
@@ -337,6 +346,14 @@ class MainActivity : Activity() {
                         }
                         vlcPlaybackStartedAtMs = 0L // ما نحسب أي Playing تاني (Resume بعد Pause) كأنه بداية جديدة
                         vlcFirstBufferingAtMs = 0L
+                        try {
+                            val statsObj = org.videolan.libvlc.interfaces.IMedia.Stats()
+                            if (mp.media?.getStats(statsObj) == true) {
+                                vlcLastInputKbps = statsObj.inputBitrate
+                                vlcLastDemuxKbps = statsObj.demuxBitrate
+                                vlcLastReadKB = (statsObj.demuxReadBytes.toLong()) / 1024L
+                            }
+                        } catch (ignored: Throwable) { }
                     }
                     startVlcPosTicker(); notifyVlcPlayerState("playing", null)
                     runOnUiThread { try { vlcCurtain.visibility = View.GONE } catch (ignored: Throwable) { } }
@@ -433,7 +450,8 @@ class MainActivity : Activity() {
             val vt = mp?.vlcVout?.areViewsAttached() ?: false
             val startupPart = if (vlcLastStartupMs >= 0) " startupMs=$vlcLastStartupMs" else ""
             val splitPart = if (vlcLastConnectMs >= 0 && vlcLastBufferMs >= 0) " connectMs=$vlcLastConnectMs bufferMs=$vlcLastBufferMs" else ""
-            "engine=vlc attached=$vt playing=${mp?.isPlaying ?: false}$startupPart$splitPart"
+            val statsPart = if (vlcLastInputKbps >= 0f) " inputKbps=${vlcLastInputKbps.toInt()} demuxKbps=${vlcLastDemuxKbps.toInt()} readKB=$vlcLastReadKB" else ""
+            "engine=vlc attached=$vt playing=${mp?.isPlaying ?: false}$startupPart$splitPart$statsPart"
         } catch (e: Exception) { "vlc diag error: " + (e.message ?: "") }
     }
 
@@ -1070,6 +1088,9 @@ class MainActivity : Activity() {
                     vlcFirstBufferingAtMs = 0L
                     vlcLastConnectMs = -1L
                     vlcLastBufferMs = -1L
+                    vlcLastInputKbps = -1f
+                    vlcLastDemuxKbps = -1f
+                    vlcLastReadKB = -1L
                     mp.play()
                     notifyVlcPlayerState("buffering", null)
                 } catch (e: Exception) {
