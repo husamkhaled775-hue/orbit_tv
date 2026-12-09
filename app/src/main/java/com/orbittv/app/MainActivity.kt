@@ -10,6 +10,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.view.Gravity
 import android.view.LayoutInflater
+import android.view.View
 import android.view.WindowManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
@@ -124,6 +125,10 @@ class MainActivity : Activity() {
     private val libVlc: LibVLC by lazy { LibVLC(this, arrayListOf("--no-sub-autodetect-file")) }
     private var vlcPlayer: VlcMediaPlayer? = null
     private lateinit var vlcVideoLayout: VLCVideoLayout
+    // ستارة سودة بسيطة فوق طبقة فيديو VLC — تظهر لحظة بدء أي تشغيل جديد
+    // لتغطية آخر كادر من الفيلم السابق (راجع تعليق resetVlcEngine)، وتختفي
+    // بس لما أول كادر حقيقي من الفيلم الجديد يوصل فعلًا (حدث Playing).
+    private lateinit var vlcCurtain: View
     private var vlcPosTickRunnable: Runnable? = null
 
     // نحدّث JS كل ثانية وقت التشغيل الفعلي فقط (مش بس عند كل حدث state من
@@ -266,12 +271,18 @@ class MainActivity : Activity() {
         mp.attachViews(vlcVideoLayout, null, false, false)
         mp.setEventListener { event ->
             when (event.type) {
-                VlcMediaPlayer.Event.Playing -> { startVlcPosTicker(); notifyVlcPlayerState("playing", null) }
+                VlcMediaPlayer.Event.Playing -> {
+                    startVlcPosTicker(); notifyVlcPlayerState("playing", null)
+                    runOnUiThread { try { vlcCurtain.visibility = View.GONE } catch (ignored: Throwable) { } }
+                }
                 VlcMediaPlayer.Event.Paused -> { stopVlcPosTicker(); notifyVlcPlayerState("paused", null) }
                 VlcMediaPlayer.Event.Buffering -> notifyVlcPlayerState("buffering", null)
                 VlcMediaPlayer.Event.Stopped -> { stopVlcPosTicker(); notifyVlcPlayerState("idle", null) }
                 VlcMediaPlayer.Event.EndReached -> { stopVlcPosTicker(); notifyVlcPlayerState("ended", null) }
-                VlcMediaPlayer.Event.EncounteredError -> { stopVlcPosTicker(); notifyVlcPlayerState("error", "VLC playback error") }
+                VlcMediaPlayer.Event.EncounteredError -> {
+                    stopVlcPosTicker(); notifyVlcPlayerState("error", "VLC playback error")
+                    runOnUiThread { try { vlcCurtain.visibility = View.GONE } catch (ignored: Throwable) { } }
+                }
                 else -> {}
             }
         }
@@ -282,25 +293,22 @@ class MainActivity : Activity() {
     // بلاغ حقيقي من المستخدم: كادر آخر فيلم كان شغال بيظهر لحظة فتح فيلم
     // جديد (قبل ما الفيديو الجديد يبدأ يرسم). نفس بالضبط علّة ExoPlayer
     // القديمة اللي انحلّت بـsetKeepContentOnPlayerReset(false) — بس
-    // VLCVideoLayout (Surface/TextureView داخلي تابع لمكتبة VLC نفسها) ما
-    // عنده خيار مكافئ معروض كـAPI عام. الحل الأضمن: نبني SurfaceView/
-    // TextureView جديد بالكامل لكل تشغيل بدل ما نعيد استخدام نفس الطبقة،
-    // عشان آخر بكسلات مرسومة ما تضل عالقة على سطح معاد استخدامه.
+    // VLCVideoLayout ما عنده خيار مكافئ. **محاولة أولى** (بناء
+    // VLCVideoLayout جديد بالكامل لكل تشغيل) سبّبت تراجع حقيقي اكتشفه
+    // المستخدم فورًا: الصوت ظل شغال بس الصورة صارت سودة بالكامل — على
+    // الأغلب لأنه attachViews() اتصل على الطبقة الجديدة قبل ما ياخذ نظام
+    // أندرويد فرصة يقيسها/يرتّبها (layout pass)، فسطح الفيديو الأصلي
+    // (Surface) ما اتربط صح. **الحل الأسلم** هون: نخلي نفس VLCVideoLayout
+    // الوحيدة (المبنية مرة وحدة بـonCreate، بالضبط متل الإصدار يلي كان
+    // شغال صوت وصورة مع بعض) — وبدل ما نلمس السطح نفسه، نغطيه بستارة سودة
+    // بسيطة (vlcCurtain) لحظة بدء أي تشغيل جديد، ونشيلها بس لما أول كادر
+    // حقيقي يوصل فعلًا (حدث Playing من VLC).
     private fun resetVlcEngine() {
-        try { vlcPlayer?.stop() } catch (ignored: Throwable) { }
-        try { vlcPlayer?.detachViews() } catch (ignored: Throwable) { }
-        try { vlcPlayer?.release() } catch (ignored: Throwable) { }
-        vlcPlayer = null
-        try {
-            val parent = vlcVideoLayout.parent as? FrameLayout
-            val idx = parent?.indexOfChild(vlcVideoLayout) ?: -1
-            parent?.removeView(vlcVideoLayout)
-            vlcVideoLayout = VLCVideoLayout(this)
-            if (parent != null) {
-                val lp = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT, Gravity.CENTER)
-                if (idx >= 0) parent.addView(vlcVideoLayout, idx, lp) else parent.addView(vlcVideoLayout, lp)
-            }
-        } catch (ignored: Throwable) { }
+        // ملاحظة: بدون bringToFront() عمدًا — ترتيب الطبقات ثابت من onCreate
+        // (vlcCurtain فوق vlcVideoLayout وتحت web دائمًا)، وbringToFront()
+        // كانت رح تحط الستارة فوق web نفسها فتغطي حتى نص "Buffering"/التحكم.
+        try { vlcCurtain.visibility = View.VISIBLE } catch (ignored: Throwable) { }
+        try { ensureVlcPlayer().stop() } catch (ignored: Throwable) { }
     }
 
     // تخمين نوع الحاوية (demuxer) مباشرة من امتداد الرابط (نفس امتداد
@@ -449,10 +457,17 @@ class MainActivity : Activity() {
         // playerView/ExoPlayer للبث المباشر، startPlaybackVlc يستخدم هاي
         // الطبقة للأفلام/المسلسلات)، فما في تعارض ظهور بين الاثنين.
         vlcVideoLayout = VLCVideoLayout(this)
+        // الستارة السودة (راجع تعليق تعريف vlcCurtain فوق) — تقعد فوق
+        // vlcVideoLayout مباشرة بترتيب الطبقات، وتحت web (يلي بيضل هو
+        // الطبقة الأعلى دائمًا لعناصر التحكم/الحالة بالواجهة).
+        vlcCurtain = View(this)
+        vlcCurtain.setBackgroundColor(Color.BLACK)
+        vlcCurtain.visibility = View.GONE
 
         val root = FrameLayout(this)
         root.addView(playerView, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT, Gravity.CENTER))
         root.addView(vlcVideoLayout, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT, Gravity.CENTER))
+        root.addView(vlcCurtain, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         root.addView(web, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         setContentView(root)
         hideBars()
@@ -761,9 +776,10 @@ class MainActivity : Activity() {
             runOnUiThread {
                 try {
                     stopVlcPosTicker()
-                    // نعيد بناء طبقة العرض من الصفر بدل إعادة استخدامها — بلاغ
-                    // حقيقي من المستخدم: كادر الفيلم السابق كان يظهر لحظة فتح
-                    // فيلم جديد (راجع تعليق resetVlcEngine فوق لسبب هاد الاختيار).
+                    // نغطي الفيديو بستارة سودة ونوقف التشغيل السابق قبل ما
+                    // نبدأ الجديد — يمنع ظهور كادر الفيلم السابق (راجع تعليق
+                    // resetVlcEngine فوق لتفاصيل ليش هاي الطريقة بالذات، بعد
+                    // ما طريقة أولى بإعادة بناء السطح سبّبت صورة سودة دائمة).
                     resetVlcEngine()
                     val mp = ensureVlcPlayer()
                     val media = VlcMedia(libVlc, Uri.parse(url))
