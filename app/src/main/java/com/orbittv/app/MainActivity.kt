@@ -163,6 +163,46 @@ class MainActivity : Activity() {
     // demuxReadBytes كل نص ثانية طول مرحلة التجميع عشان نشوف شكل المنحنى.
     private val vlcReadTrace = mutableListOf<Long>()
     private var vlcStatsPollRunnable: Runnable? = null
+    // trace500ms طلعت صفر بكل القراءات (0,0,0,0,0,0) طول bufferMs=3437 كاملة —
+    // يعني demuxReadBytes من Media.Stats ما عم يترصد فعليًا بهاد الإصدار من
+    // مكتبة libVLC (أو بهاد النوع من الملفات)، مش إنه فعلًا صفر بايت وصل. رقم
+    // داخلي من libVLC ما نقدر نعتمد عليه هون. الحل: قياس مستقل تمامًا عن
+    // libVLC — نطلب أول جزء من نفس رابط الفيديو مباشرة (HTTP عادي، بدون أي
+    // علاقة بمحرك التشغيل) ونحسب كم ثانية استغرق وبأي سرعة فعلية، عشان نعرف
+    // بشكل مؤكد هل سرعة خط الإنترنت/السيرفر فعلًا بطيئة لهاد الملف أو لأ.
+    private var vlcLastRawProbeKBps: Float = -1f
+    private var vlcLastRawProbeBytes: Long = -1L
+    private var vlcLastRawProbeMs: Long = -1L
+
+    private fun runRawHttpProbe(url: String) {
+        Thread {
+            try {
+                val t0 = System.currentTimeMillis()
+                val conn = (URL(url).openConnection() as HttpURLConnection)
+                conn.connectTimeout = 6000
+                conn.readTimeout = 6000
+                conn.setRequestProperty("Range", "bytes=0-524287") // أول 512 كيلوبايت فقط
+                conn.connect()
+                val stream = conn.inputStream
+                val buf = ByteArray(8192)
+                var total = 0L
+                var n: Int
+                while (true) {
+                    n = stream.read(buf)
+                    if (n < 0) break
+                    total += n
+                    if (total >= 524288L) break
+                }
+                try { stream.close() } catch (ignored: Throwable) { }
+                try { conn.disconnect() } catch (ignored: Throwable) { }
+                val t1 = System.currentTimeMillis()
+                val ms = (t1 - t0).coerceAtLeast(1L)
+                vlcLastRawProbeBytes = total
+                vlcLastRawProbeMs = ms
+                vlcLastRawProbeKBps = (total / 1024.0f) / (ms / 1000.0f)
+            } catch (ignored: Throwable) { }
+        }.start()
+    }
 
     private fun startVlcStatsPoll() {
         stopVlcStatsPoll()
@@ -485,7 +525,8 @@ class MainActivity : Activity() {
             val splitPart = if (vlcLastConnectMs >= 0 && vlcLastBufferMs >= 0) " connectMs=$vlcLastConnectMs bufferMs=$vlcLastBufferMs" else ""
             val statsPart = if (vlcLastInputKbps >= 0f) " inputKbps=${vlcLastInputKbps.toInt()} demuxKbps=${vlcLastDemuxKbps.toInt()} readKB=$vlcLastReadKB" else ""
             val tracePart = if (vlcReadTrace.isNotEmpty()) " trace500ms=" + vlcReadTrace.joinToString(",") else ""
-            "engine=vlc attached=$vt playing=${mp?.isPlaying ?: false}$startupPart$splitPart$statsPart$tracePart"
+            val rawPart = if (vlcLastRawProbeKBps >= 0f) " rawKBps=${vlcLastRawProbeKBps.toInt()} rawBytes=$vlcLastRawProbeBytes rawMs=$vlcLastRawProbeMs" else ""
+            "engine=vlc attached=$vt playing=${mp?.isPlaying ?: false}$startupPart$splitPart$statsPart$tracePart$rawPart"
         } catch (e: Exception) { "vlc diag error: " + (e.message ?: "") }
     }
 
@@ -1125,8 +1166,12 @@ class MainActivity : Activity() {
                     vlcLastInputKbps = -1f
                     vlcLastDemuxKbps = -1f
                     vlcLastReadKB = -1L
+                    vlcLastRawProbeKBps = -1f
+                    vlcLastRawProbeBytes = -1L
+                    vlcLastRawProbeMs = -1L
                     mp.play()
                     startVlcStatsPoll()
+                    runRawHttpProbe(url)
                     notifyVlcPlayerState("buffering", null)
                 } catch (e: Exception) {
                     notifyVlcPlayerState("error", e.message ?: "Could not start VLC playback")
