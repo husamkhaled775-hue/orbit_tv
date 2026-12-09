@@ -861,7 +861,22 @@ const SettingsStore = {
   load(){
     try{
       const saved = JSON.parse(localStorage.getItem(this.KEY)||'null');
-      return saved ? Object.assign(this.defaults(), saved) : this.defaults();
+      const s = saved ? Object.assign(this.defaults(), saved) : this.defaults();
+      // ترقية لمرة وحدة فقط: طلب صريح من المستخدم إنه الصوت يشتغل فورًا
+      // بكل الأفلام — المشغّل الداخلي ما بيدعم كل أنواع الصوت (AC3/EAC3)
+      // على بعض الأجهزة، والمشغّل الخارجي (VLC/MX/أي مشغّل مثبّت) مجرّب
+      // وموثوق بكل الحالات. تغيير القيمة الافتراضية بـdefaults() فوق وحده
+      // ما يكفي — إعدادات محفوظة سابقًا (حتى لو المستخدم بس فتح شاشة
+      // الإعدادات مرة وغيّر شي تاني) بتصير فيها externalPlayer:'default'
+      // محفوظ حرفيًا بالـlocalStorage وما بتتأثر بتغيير defaults(). هاد
+      // العلم (extPlayerAutoMigrated) يضمن التفعيل مرة وحدة بس، وبيحترم
+      // أي اختيار يدوي حقيقي يعمله المستخدم بعدها.
+      if(!s.extPlayerAutoMigrated){
+        if(s.externalPlayer==='default') s.externalPlayer='auto';
+        s.extPlayerAutoMigrated=true;
+        this.save(s);
+      }
+      return s;
     }catch(e){ return this.defaults(); }
   },
   save(s){ try{ localStorage.setItem(this.KEY, JSON.stringify(s)); }catch(e){} },
@@ -953,8 +968,8 @@ const QUALITY_LABEL={auto:'Auto', '4k':'4K', fhd:'Full HD', hd:'HD'};
 // نسلّم الرابط لتطبيق فيديو خارجي مثبّت ومجرّب (VLC/MX Player) عبر Intent
 // — نفس الأسلوب المعتمد بمعظم تطبيقات Xtream التجارية. راجع
 // MainActivity.Bridge.openExternalPlayer للتنفيذ الفعلي.
-const EXTERNAL_PLAYERS=['default','vlc','mx'];
-const EXTERNAL_PLAYER_LABEL={default:'Default (Built-in)', vlc:'VLC Player', mx:'MX Player'};
+const EXTERNAL_PLAYERS=['default','auto','vlc','mx'];
+const EXTERNAL_PLAYER_LABEL={default:'Default (Built-in)', auto:'Any installed player (recommended)', vlc:'VLC Player', mx:'MX Player'};
 const LIVE_STREAM_FORMATS=['ts','hls'];
 const LIVE_STREAM_FORMAT_LABEL={ts:'MPEG-TS', hls:'HLS (m3u8)'};
 function renderPlayerSettings(){
