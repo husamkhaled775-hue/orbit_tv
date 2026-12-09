@@ -706,40 +706,40 @@ class MainActivity : Activity() {
         fun checkForUpdate() {
             Thread {
                 try {
-                    val url = URL("https://api.github.com/repos/husamkhaled775-hue/orbit_tv/releases/latest")
-                    val conn = url.openConnection() as HttpURLConnection
+                    // تصريح صريح: أول نسخة من هاي الميزة كانت تستخدم
+                    // api.github.com (واجهة GitHub البرمجية)، والمستخدم بعتلي
+                    // فيديو حقيقي يوثّق "HTTP 404" منها على جهازه بالذات —
+                    // بينما تنزيل كل الإصدارات السابقة عبر github.com نفسها
+                    // (رابط releases/download) ضل شغال طول هاي المحادثة
+                    // بدون أي مشكلة. يعني الأغلب إنه api.github.com (نطاق
+                    // فرعي مختلف تمامًا، ممكن يكون محجوب أو بمسار شبكة مختلف
+                    // بمنطقته) هو المحجوب، مش github.com نفسها. الحل: نعتمد
+                    // فقط على github.com — صفحة releases/latest بترجع تحويل
+                    // (HTTP 302) لعنوان tag الإصدار الفعلي، فنقرأ رقم النسخة
+                    // من هاد التحويل بس، بدون ما نلمس api.github.com إطلاقًا.
+                    val latestUrl = URL("https://github.com/husamkhaled775-hue/orbit_tv/releases/latest")
+                    val conn = latestUrl.openConnection() as HttpURLConnection
                     conn.connectTimeout = 10000
                     conn.readTimeout = 10000
-                    conn.setRequestProperty("Accept", "application/vnd.github+json")
-                    val code = conn.responseCode
-                    if (code in 200..299) {
-                        val body = conn.inputStream.bufferedReader().use { it.readText() }
-                        val json = org.json.JSONObject(body)
-                        val tagName = json.optString("tag_name", "")
-                        val latestVersion = tagName.toIntOrNull() ?: 0
-                        var apkUrl: String? = null
-                        val assets = json.optJSONArray("assets")
-                        if (assets != null) {
-                            for (i in 0 until assets.length()) {
-                                val asset = assets.getJSONObject(i)
-                                if (asset.optString("name", "").endsWith(".apk")) {
-                                    apkUrl = asset.optString("browser_download_url", null)
-                                    break
-                                }
-                            }
-                        }
-                        val currentVersion = BuildConfig.VERSION_CODE
-                        val result = org.json.JSONObject()
-                            .put("ok", true)
-                            .put("currentVersion", currentVersion)
-                            .put("latestVersion", latestVersion)
-                            .put("updateAvailable", latestVersion > currentVersion)
-                            .put("apkUrl", apkUrl ?: "")
-                        runOnUiThread { runJs("window.onUpdateCheckResult && window.onUpdateCheckResult(" + result.toString() + ")") }
-                    } else {
-                        val err = org.json.JSONObject().put("ok", false).put("error", "HTTP $code")
-                        runOnUiThread { runJs("window.onUpdateCheckResult && window.onUpdateCheckResult(" + err.toString() + ")") }
+                    conn.instanceFollowRedirects = false
+                    conn.requestMethod = "GET"
+                    conn.responseCode // نضمن تنفيذ الطلب قبل قراءة الهيدرز
+                    val location = conn.getHeaderField("Location")
+                    conn.disconnect()
+                    val tagName = location?.substringAfterLast('/')
+                    val latestVersion = tagName?.toIntOrNull()
+                    if (tagName.isNullOrBlank() || latestVersion == null) {
+                        throw Exception("Unexpected response from github.com/releases/latest")
                     }
+                    val currentVersion = BuildConfig.VERSION_CODE
+                    val apkUrl = "https://github.com/husamkhaled775-hue/orbit_tv/releases/download/$tagName/app-debug.apk"
+                    val result = org.json.JSONObject()
+                        .put("ok", true)
+                        .put("currentVersion", currentVersion)
+                        .put("latestVersion", latestVersion)
+                        .put("updateAvailable", latestVersion > currentVersion)
+                        .put("apkUrl", apkUrl)
+                    runOnUiThread { runJs("window.onUpdateCheckResult && window.onUpdateCheckResult(" + result.toString() + ")") }
                 } catch (e: Exception) {
                     val err = org.json.JSONObject().put("ok", false).put("error", (e.message ?: "network error"))
                     runOnUiThread { runJs("window.onUpdateCheckResult && window.onUpdateCheckResult(" + err.toString() + ")") }
