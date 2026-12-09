@@ -345,6 +345,11 @@ class MainActivity : Activity() {
         // (vlcCurtain فوق vlcVideoLayout وتحت web دائمًا)، وbringToFront()
         // كانت رح تحط الستارة فوق web نفسها فتغطي حتى نص "Buffering"/التحكم.
         try { vlcCurtain.visibility = View.VISIBLE } catch (ignored: Throwable) { }
+        // لو كانت آخر شاشة مفتوحة قناة مباشرة، startPlayback فوق بيخفي هاد
+        // الـview كليًا (GONE) حتى ما يغطي فيديو اللايف بآخر كادر فيلم قديم.
+        // لازم نرجعه ظاهر هون قبل أي تشغيل فيلم/مسلسل جديد، وإلا الفيلم
+        // الجديد نفسه رح يضل مخفي وراء الستارة/الـWebView بدون أي سبب واضح.
+        try { vlcVideoLayout.visibility = View.VISIBLE } catch (ignored: Throwable) { }
         try {
             vlcPlayer?.let { old ->
                 old.stop()
@@ -910,13 +915,20 @@ class MainActivity : Activity() {
                     playerRequestGen++
                     val myGen = playerRequestGen
                     stopPosTicker()
-                    // بلاغ حقيقي من المستخدم: فتح فيلم/مسلسل (VLC) بعد ما كانت
-                    // قناة مباشرة (ExoPlayer) شغّالة طلّع صورة قديمة من
-                    // مسلسل سابق مع صوت القناة المباشرة لسا شغّال بالخلفية —
-                    // لأنه كل محرّك كان بس يوقف نفسه لما نسكّر شاشته هو، مش
-                    // لما المحرّك التاني يبدأ. هلأ كل تشغيل جديد (لايف) بيتأكد
-                    // المحرّك التاني (VLC) واقف كمان، مش بس محرّكه هو.
+                    // بلاغ حقيقي من المستخدم (نسخة سابقة): فتح فيلم/مسلسل
+                    // (VLC) بعد ما كانت قناة مباشرة (ExoPlayer) شغّالة طلّع
+                    // صورة قديمة من مسلسل سابق مع صوت القناة المباشرة لسا
+                    // شغّال بالخلفية. وقف تشغيل المحرّك التاني (فوق) صلّح
+                    // تداخل الصوت، لكن بلاغ تاني بعده طلّع نفس العرض بالاتجاه
+                    // المعاكس: فتح قناة بعد فيلم/مسلسل، الصوت صحيح (قناة)
+                    // بس الصورة ضلّت الكادر الأخير من الفيلم/المسلسل. السبب
+                    // الحقيقي: vlcVideoLayout متركّب فوق playerView تمامًا
+                    // بترتيب root.addView (راجع onCreate)، فحتى لو VLC موقوف
+                    // مؤقتًا (pause) مش متوقف تمامًا، الـview نفسه لسا ظاهر
+                    // وبيغطي فيديو اللايف يلي تحته بآخر كادر عرضه. الحل
+                    // الحقيقي: نخفي الـview نفسه (GONE) مش بس نوقف التشغيل.
                     try { vlcPlayer?.pause() } catch (ignored: Throwable) { }
+                    try { vlcVideoLayout.visibility = View.GONE } catch (ignored: Throwable) { }
                     resetExoEngine()
                     val p = ensurePlayer()
                     p.setMediaItem(MediaItem.fromUri(url))
