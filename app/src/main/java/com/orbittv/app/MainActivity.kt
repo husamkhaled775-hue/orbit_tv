@@ -164,6 +164,24 @@ class MainActivity : Activity() {
         posTickRunnable = null
     }
 
+    // بلاغ حقيقي من المستخدم: بدّل من قناة لقناة وطلع اسم القناة الجديدة
+    // صحيح فوق الشاشة، بس الصوت/الصورة ضلّوا من القناة القديمة بالضبط —
+    // يعني ExoPlayer نفسه ما كان عم يبدّل البث الفعلي رغم استدعاء
+    // setMediaItem بنفس الـinstance القديم (نفس درس VLC بالضبط فوق: إعادة
+    // استخدام نفس المشغّل بين التشغيلات غير موثوقة). الحل: نفس الطريقة
+    // المُجرَّبة لـVLC — فك وتحرير المشغّل القديم بالكامل وبناء وحدة جديدة
+    // كل مرة بدل إعادة استخدامه، بدل الاعتماد على stop()+clearMediaItems()
+    // وحدهم.
+    private fun resetExoEngine() {
+        try {
+            exo?.let { old ->
+                old.stop()
+                old.clearMediaItems()
+                old.release()
+            }
+        } catch (ignored: Throwable) { }
+        exo = null
+    }
     private fun ensurePlayer(): ExoPlayer {
         exo?.let { return it }
         // setEnableDecoderFallback(true): لو فشل الـhardware decoder الافتراضي
@@ -267,22 +285,6 @@ class MainActivity : Activity() {
     }
 
     // ---------------- محرك VLC المدمج (أفلام/مسلسلات) ----------------
-    // امتداد الملف (container_extension من رد سيرفر Xtream نفسه، مش تخمين
-    // منا) بيدلّنا مباشرة على نوع الحاوية الحقيقي، فمنقدر نطلب من libVLC
-    // يستخدم الـdemuxer المناسب فورًا بدل ما يفحص البيانات نفسها أول
-    // (خطوة فحص probe تاخد وقت، وهي جزء من سبب بطء بداية التشغيل). لو
-    // الامتداد مش من الأنواع الشائعة المعروفة، منرجع null ونخلي libVLC
-    // يفحص لحاله (أسلم من تخمين غلط لامتداد نادر).
-    private fun demuxHintFor(url: String): String? {
-        val ext = url.substringAfterLast('.', "").substringBefore('?').lowercase()
-        return when (ext) {
-            "mp4", "m4v", "mov" -> "mp4"
-            "mkv" -> "mkv"
-            "avi" -> "avi"
-            "ts" -> "ts"
-            else -> null
-        }
-    }
     private fun ensureVlcPlayer(): VlcMediaPlayer {
         vlcPlayer?.let { return it }
         val mp = VlcMediaPlayer(libVlc)
@@ -908,9 +910,15 @@ class MainActivity : Activity() {
                     playerRequestGen++
                     val myGen = playerRequestGen
                     stopPosTicker()
+                    // بلاغ حقيقي من المستخدم: فتح فيلم/مسلسل (VLC) بعد ما كانت
+                    // قناة مباشرة (ExoPlayer) شغّالة طلّع صورة قديمة من
+                    // مسلسل سابق مع صوت القناة المباشرة لسا شغّال بالخلفية —
+                    // لأنه كل محرّك كان بس يوقف نفسه لما نسكّر شاشته هو، مش
+                    // لما المحرّك التاني يبدأ. هلأ كل تشغيل جديد (لايف) بيتأكد
+                    // المحرّك التاني (VLC) واقف كمان، مش بس محرّكه هو.
+                    try { vlcPlayer?.pause() } catch (ignored: Throwable) { }
+                    resetExoEngine()
                     val p = ensurePlayer()
-                    p.stop()
-                    p.clearMediaItems()
                     p.setMediaItem(MediaItem.fromUri(url))
                     p.prepare()
                     p.playWhenReady = true
@@ -961,6 +969,12 @@ class MainActivity : Activity() {
             runOnUiThread {
                 try {
                     stopVlcPosTicker()
+                    // نفس درس الصوت/الصورة المتقاطعين (راجع تعليق startPlayback
+                    // فوق): لازم نتأكد محرّك اللايف (ExoPlayer) واقف كمان قبل ما
+                    // نبدأ فيلم/مسلسل جديد، مش بس محرّك VLC نفسه — بلاغ حقيقي
+                    // من المستخدم طلّع صورة فيلم قديمة مع صوت قناة مباشرة شغّالة
+                    // بالخلفية بنفس اللحظة.
+                    try { exo?.stop() } catch (ignored: Throwable) { }
                     // نغطي الفيديو بستارة سودة ونوقف التشغيل السابق قبل ما
                     // نبدأ الجديد — يمنع ظهور كادر الفيلم السابق (راجع تعليق
                     // resetVlcEngine فوق لتفاصيل ليش هاي الطريقة بالذات، بعد
@@ -979,17 +993,11 @@ class MainActivity : Activity() {
                     // الانتظار قبل ما يبلّش العرض، بدون ما ننزلها لصفر (يلي
                     // ممكن يسبب تقطيع/buffering متكرر لو النت متذبذب).
                     media.addOption(":network-caching=300")
-                    // بناء 63 خفّف التخزين المؤقت بس المستخدم قال ما تغيّر
-                    // شي محسوس — يعني الوقت غالبًا ضايع بمرحلة أخرى: libVLC
-                    // بيفحص (probe) نوع الحاوية (container) من البيانات نفسها
-                    // قبل ما يقرر شو demuxer يستخدم، وهاي الفحصة ممكن تاخد وقت
-                    // محسوس خصوصًا على بث شبكي. بما إنه نوع الحاوية (mp4/mkv/
-                    // avi/ts) موجود أصلًا وموثوق من رد سيرفر Xtream نفسه
-                    // (container_extension بـindex.html)، منقدر نعطي libVLC
-                    // تلميح مباشر ونوفّر خطوة الفحص الكاملة. ملاحظة: التلميح
-                    // هاد اتجرب مرة قبل وانشال لأنه اتهمناه (غلط) بسبب التجمّد
-                    // — السبب الحقيقي كان إعادة استخدام المشغّل (فوق)، مش هاد.
-                    demuxHintFor(url)?.let { media.addOption(":demux=$it") }
+                    // ملاحظة: جرّبنا هون كمان تلميح :demux مبني على امتداد
+                    // الملف (container_extension) لتوفير خطوة فحص libVLC
+                    // للحاوية — بس المستخدم أكّد إنه زاد التأخير بدل ما يخفّفه
+                    // (بناء 64)، فرجعناه بدون هاد التلميح، وخلّينا libVLC يفحص
+                    // الحاوية لحاله متل الأصل.
                     mp.media = media
                     media.release()
                     mp.play()
