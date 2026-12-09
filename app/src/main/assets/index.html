@@ -377,17 +377,14 @@
      شريط تقدّم زمني حقيقي (Seek) لأنه مو بث مباشر */
   #player{position:fixed;inset:0;z-index:250;background:transparent;display:flex;flex-direction:column;justify-content:space-between;pointer-events:none}
   #player.off{display:none}
-  /* اسم الفيلم/المسلسل + شريط التقدّم يختفوا تلقائيًا بعد ثوان قليلة من
-     التشغيل المستقر (بلاغ صريح من المستخدم: ظهورهم الدائم فوق الصورة طول
-     وقت المشاهدة "مزعج جدًا") ويرجعوا يظهروا فورًا عند أي ضغطة ريموت
-     (OK/Seek) أو تغيّر حالة حقيقي (buffering/error) — تمامًا متل أي مشغل
-     فيديو حقيقي. ما منخفيهم أبدًا وقت buffering/error (status) لأنه معلومة
+  /* طلب صريح من المستخدم: اسم الفيلم/المسلسل ما يظهر فوق الصورة إطلاقًا
+     (شلنا .pl_top/.pl_title من renderPlayer() نهائيًا — مش بس إخفاء مؤجّل).
+     شريط التقدّم (.pl_bottom) لسا يختفي تلقائيًا بعد ثوان قليلة من التشغيل
+     المستقر ويرجع يظهر فورًا عند أي ضغطة ريموت أو تغيّر حالة حقيقي
+     (buffering/error) — ما منخفيه أبدًا وقت buffering/error لأنه معلومة
      مفيدة لازم تضل ظاهرة. */
-  #player .pl_top, #player .pl_bottom{transition:opacity .4s ease}
-  #player.ui-hidden .pl_top, #player.ui-hidden .pl_bottom{opacity:0}
-  .pl_top{margin:40px 60px 0}
-  .pl_title{font-size:20px;font-weight:800;background:rgba(10,10,12,.72);display:inline-block;
-    padding:8px 18px;border-radius:10px;backdrop-filter:blur(6px)}
+  #player .pl_bottom{transition:opacity .4s ease}
+  #player.ui-hidden .pl_bottom{opacity:0}
   .pl_status{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);
     font-size:15px;color:#fff;background:rgba(0,0,0,.6);padding:14px 22px;border-radius:12px;text-align:center}
   .pl_bottom{margin:0 60px 50px;background:rgba(10,10,12,.82);border-radius:14px;padding:16px 22px;backdrop-filter:blur(6px)}
@@ -1394,11 +1391,12 @@ const Xtream = {
   // المستخدم "http://" تمامًا ويكتب بس اسم الدومين). هون منتسامح مع هاد
   // الغلط الشائع تحديدًا: لو ما في "http://" ولا "https://" بالأول، نضيفها
   // تلقائيًا، بدل ما يفشل الاتصال بصمت بسبب مشكلة شكلية بالرابط.
-  apiBase(creds){
-    let s=(creds.server||'').trim().replace(/\/+$/,'');
+  normalizeServer(server){
+    let s=(server||'').trim().replace(/\/+$/,'');
     if(s && !/^https?:\/\//i.test(s)) s='http://'+s;
     return s;
   },
+  apiBase(creds){ return this.normalizeServer(creds && creds.server); },
   apiUrl(creds, params){
     const q=new URLSearchParams(Object.assign({username:creds.username, password:creds.password}, params||{}));
     return this.apiBase(creds)+'/player_api.php?'+q.toString();
@@ -1777,7 +1775,16 @@ async function doLogin(){
   if(!server || !user || !pass){ setLoginStatus('Please fill in all fields','err'); return; }
   LOGIN.busy=true; setLoginStatus('Connecting…','');
   try{
-    const creds={server, username:user, password:pass};
+    // نطبّع السيرفر مرّة وحدة هون (نفس منطق Xtream.apiBase) ونخزّنه هيك —
+    // علّة حقيقية خطيرة انصلحت: تسجيل الدخول والكتالوج كانوا ينجحوا حتى لو
+    // الهوست مكتوب بدون "http://" (لأنه Xtream.apiBase كانت تصلّحه وقت كل
+    // استدعاء API)، بس buildStreamUrl() (تشغيل الفيديو) كانت تقرأ creds.server
+    // مباشرة بدون أي تصليح — فلما يكون الهوست المحفوظ ناقص "http://"، تسجيل
+    // الدخول والكتالوج يشتغلوا تمام، لكن أي محاولة تشغيل فيديو تفشل تمامًا
+    // (لا صوت ولا صورة ولا تقدّم) لأنه رابط البث نفسه كان رابط مكسور بدون
+    // بروتوكول. بتطبيع الهوست مرّة وحدة هون وتخزينه بالشكل الصحيح، كل مكان
+    // تاني بالتطبيق (تشغيل الفيديو، صفحة الإعدادات، EPG...) بيستفيد تلقائيًا.
+    const creds={server:Xtream.normalizeServer(server), username:user, password:pass};
     const info=await Xtream.auth(creds);
     if(!info || !info.user_info || Number(info.user_info.auth)!==1){
       setLoginStatus('Invalid username or password','err'); LOGIN.busy=false; return;
@@ -2285,7 +2292,10 @@ function handleEpgGridKey(e,K){
    Kotlin بالبروكسي). ============================================================ */
 function buildStreamUrl(creds, x){
   if(!creds || !x) return null;
-  const base=String(creds.server||'').replace(/\/+$/,'');
+  // Xtream.normalizeServer() (مش قراءة creds.server مباشرة): حتى لو حساب
+  // مستخدم قديم محفوظ من قبل هاد الإصلاح وفيه هوست بدون "http://"، رابط
+  // التشغيل يضل يتصلّح تلقائيًا بدون ما يحتاج يسجّل خروج/دخول من جديد.
+  const base=Xtream.normalizeServer(creds.server);
   const user=encodeURIComponent(creds.username||''), pass=encodeURIComponent(creds.password||'');
   if(!base || !creds.username || !creds.password) return null;
   if(x.type==='live'){
@@ -2491,8 +2501,12 @@ function renderPlayer(){
   if(PLAYER.state==='buffering') status=`<div class="pl_status">Buffering…</div>`;
   else if(PLAYER.state==='error') status=`<div class="pl_status">⚠ ${PLAYER.errorMsg||'Playback error — check the connection/subscription'}</div>`;
   else if(PLAYER.state==='nopreview') status=`<div class="pl_status">Preview mode — native player bridge not available here</div>`;
+  // طلب صريح من المستخدم: اسم الفيلم/الحلقة ما يظهر فوق الصورة إطلاقًا وقت
+  // التشغيل (مش حتى لثوان قليلة بالبداية) — شلنا .pl_top/.pl_title نهائيًا
+  // من هون (كان قبل بيختفي تلقائيًا بعد ثوان بس هلأ المطلوب عدم ظهوره من
+  // الأساس). شريط التقدّم والوقت ورسائل الحالة (Buffering/الخطأ) ضلت زي
+  // ما هي لأنها معلومة تشغيل مفيدة مش "اسم فيلم".
   $('player').innerHTML = `
-    <div class="pl_top"><div class="pl_title">${it.name}</div></div>
     ${status}
     <div class="pl_bottom">
       <div class="pl_bar"><div class="pl_fill" style="width:${pct.toFixed(1)}%"></div></div>
