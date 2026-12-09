@@ -154,6 +154,37 @@ class MainActivity : Activity() {
     private var vlcLastInputKbps: Float = -1f
     private var vlcLastDemuxKbps: Float = -1f
     private var vlcLastReadKB: Long = -1L
+    // النتيجة الأخيرة طلعت inputKbps=0 demuxKbps=0 readKB=1 رغم bufferMs=6558 —
+    // يعني لحظة أول كادر (Playing) VLC كان قرأ أقل من 1 ميجابايت من الملف
+    // أصلًا. هاد ما يكفي لمعرفة هل البيانات كانت توصل بالتدريج طول الست
+    // ثواني (مشكلة سرعة تحميل حقيقية) أو كانت شبه متجمدة لمعظم الوقت ثم
+    // دفعة أخيرة (مؤشر على خطوة فهرسة/بحث بالملف قبل ما يبلش التشغيل الفعلي،
+    // شائع بملفات mp4/mkv مش معدّة أصلًا للبث التدريجي). نسجل قراءة
+    // demuxReadBytes كل نص ثانية طول مرحلة التجميع عشان نشوف شكل المنحنى.
+    private val vlcReadTrace = mutableListOf<Long>()
+    private var vlcStatsPollRunnable: Runnable? = null
+
+    private fun startVlcStatsPoll() {
+        stopVlcStatsPoll()
+        vlcReadTrace.clear()
+        val r = object : Runnable {
+            override fun run() {
+                try {
+                    val st = vlcPlayer?.media?.getStats()
+                    if (st != null) vlcReadTrace.add(st.demuxReadBytes.toLong() / 1024L)
+                } catch (ignored: Throwable) { }
+                if (vlcReadTrace.size < 24) { // سقف ~12 ثانية حتى لو علق التشغيل
+                    posTickHandler.postDelayed(this, 500)
+                }
+            }
+        }
+        vlcStatsPollRunnable = r
+        posTickHandler.postDelayed(r, 500)
+    }
+    private fun stopVlcStatsPoll() {
+        vlcStatsPollRunnable?.let { posTickHandler.removeCallbacks(it) }
+        vlcStatsPollRunnable = null
+    }
     private lateinit var vlcVideoLayout: VLCVideoLayout
     // ستارة سودة بسيطة فوق طبقة فيديو VLC — تظهر لحظة بدء أي تشغيل جديد
     // لتغطية آخر كادر من الفيلم السابق (راجع تعليق resetVlcEngine)، وتختفي
@@ -355,6 +386,7 @@ class MainActivity : Activity() {
                             }
                         } catch (ignored: Throwable) { }
                     }
+                    stopVlcStatsPoll()
                     startVlcPosTicker(); notifyVlcPlayerState("playing", null)
                     runOnUiThread { try { vlcCurtain.visibility = View.GONE } catch (ignored: Throwable) { } }
                 }
@@ -365,10 +397,10 @@ class MainActivity : Activity() {
                     }
                     notifyVlcPlayerState("buffering", null)
                 }
-                VlcMediaPlayer.Event.Stopped -> { stopVlcPosTicker(); notifyVlcPlayerState("idle", null) }
-                VlcMediaPlayer.Event.EndReached -> { stopVlcPosTicker(); notifyVlcPlayerState("ended", null) }
+                VlcMediaPlayer.Event.Stopped -> { stopVlcStatsPoll(); stopVlcPosTicker(); notifyVlcPlayerState("idle", null) }
+                VlcMediaPlayer.Event.EndReached -> { stopVlcStatsPoll(); stopVlcPosTicker(); notifyVlcPlayerState("ended", null) }
                 VlcMediaPlayer.Event.EncounteredError -> {
-                    stopVlcPosTicker(); notifyVlcPlayerState("error", "VLC playback error")
+                    stopVlcStatsPoll(); stopVlcPosTicker(); notifyVlcPlayerState("error", "VLC playback error")
                     runOnUiThread { try { vlcCurtain.visibility = View.GONE } catch (ignored: Throwable) { } }
                 }
                 else -> {}
@@ -418,6 +450,7 @@ class MainActivity : Activity() {
         // لازم نرجعه ظاهر هون قبل أي تشغيل فيلم/مسلسل جديد، وإلا الفيلم
         // الجديد نفسه رح يضل مخفي وراء الستارة/الـWebView بدون أي سبب واضح.
         try { vlcVideoLayout.visibility = View.VISIBLE } catch (ignored: Throwable) { }
+        stopVlcStatsPoll()
         try {
             vlcPlayer?.let { old ->
                 old.stop()
@@ -451,7 +484,8 @@ class MainActivity : Activity() {
             val startupPart = if (vlcLastStartupMs >= 0) " startupMs=$vlcLastStartupMs" else ""
             val splitPart = if (vlcLastConnectMs >= 0 && vlcLastBufferMs >= 0) " connectMs=$vlcLastConnectMs bufferMs=$vlcLastBufferMs" else ""
             val statsPart = if (vlcLastInputKbps >= 0f) " inputKbps=${vlcLastInputKbps.toInt()} demuxKbps=${vlcLastDemuxKbps.toInt()} readKB=$vlcLastReadKB" else ""
-            "engine=vlc attached=$vt playing=${mp?.isPlaying ?: false}$startupPart$splitPart$statsPart"
+            val tracePart = if (vlcReadTrace.isNotEmpty()) " trace500ms=" + vlcReadTrace.joinToString(",") else ""
+            "engine=vlc attached=$vt playing=${mp?.isPlaying ?: false}$startupPart$splitPart$statsPart$tracePart"
         } catch (e: Exception) { "vlc diag error: " + (e.message ?: "") }
     }
 
@@ -1092,6 +1126,7 @@ class MainActivity : Activity() {
                     vlcLastDemuxKbps = -1f
                     vlcLastReadKB = -1L
                     mp.play()
+                    startVlcStatsPoll()
                     notifyVlcPlayerState("buffering", null)
                 } catch (e: Exception) {
                     notifyVlcPlayerState("error", e.message ?: "Could not start VLC playback")
