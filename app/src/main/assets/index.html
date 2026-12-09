@@ -182,7 +182,7 @@
   /* ---------------- شاشة تسجيل الدخول (Xtream Codes) ---------------- */
   #login{position:fixed;inset:0;z-index:260;background:var(--bg);display:flex;align-items:center;justify-content:center}
   #login.off{display:none}
-  .login_wrap{width:420px}
+  .login_wrap{width:560px}
   .login_logo{font-size:30px;font-weight:800;color:var(--accent);margin-bottom:6px;text-align:center}
   .login_sub{font-size:14px;color:var(--txt-dim);margin-bottom:28px;text-align:center}
   .lfield{margin-bottom:16px}
@@ -195,6 +195,16 @@
   .lbtn.foc{background:var(--accent);color:#1a0b00}
   .login_status{min-height:20px;margin-top:14px;font-size:13.5px;text-align:center;color:var(--txt-dim)}
   .login_status.err{color:#ff6b6b}
+  /* لوحة مفاتيح افتراضية يتحكم فيها الريموت بالكامل (D-pad + OK) — بديل
+     كامل عن الاعتماد على لوحة مفاتيح الجهاز/الماوس لإدخال Server/Username/
+     Password، بناءً على طلب صريح من المستخدم */
+  .loginkb{margin-top:20px}
+  .loginkb.off{display:none}
+  .lkb_row{display:flex;justify-content:center;gap:7px;margin-bottom:7px}
+  .lkb_key{min-width:40px;height:40px;padding:0 10px;border-radius:7px;background:var(--pill);
+    display:flex;align-items:center;justify-content:center;font-size:14.5px;color:#fff}
+  .lkb_key.wide{min-width:100px}
+  .lkb_key.foc{background:var(--accent);color:#1a0b00}
 
   /* ---------------- شاشة تصفّح كتالوج ضخم (أفلام/مسلسلات/مباشر/رياضة) ----------------
      صفحات صغيرة فقط تُبنى بالـDOM (Pagination/Lazy Loading) — أبدًا ما نبني
@@ -406,6 +416,7 @@
       </div>
       <div class="lbtn" id="lf_submit">Login</div>
       <div class="login_status" id="login_status"></div>
+      <div class="loginkb off" id="login_kb"></div>
     </div>
   </div>
 
@@ -1517,7 +1528,16 @@ async function loadCatalog(creds){
    نفس نمط "تظليل بصري أثناء التصفح + دخول وضع تحرير صريح فقط بزر OK" المُثبت
    من إصلاح علّة "الريموت ميت" بمشروع سابق: أبدًا ما ننادي .focus() حقيقي على
    حقل إلا من ضغطة OK مباشرة، لا من مجرّد تنقّل بالريموت. */
-const LOGIN = { idx:0, editing:false, busy:false };
+const LOGIN = { idx:0, editing:false, busy:false, kb:{field:null, r:0, c:0, shift:false} };
+// صفوف لوحة المفاتيح الافتراضية (ragged — طول متفاوت لكل صف)؛ ⇧=Shift،
+// ⌫=Backspace، SPACE=مسافة، DONE=إغلاق اللوحة والعودة لقائمة الحقول
+const LOGIN_KB_ROWS = [
+  ['1','2','3','4','5','6','7','8','9','0'],
+  ['q','w','e','r','t','y','u','i','o','p'],
+  ['a','s','d','f','g','h','j','k','l','@'],
+  ['⇧','z','x','c','v','b','n','m','.','⌫'],
+  [':','/','-','_','SPACE','DONE']
+];
 function loginControls(){ return [$('lf_server'), $('lf_user'), $('lf_pass'), $('lf_submit')]; }
 function loginFocusApply(){
   clearFoc();
@@ -1527,15 +1547,71 @@ function loginFocusApply(){
   const el=list[LOGIN.idx]; if(el) el.classList.add('foc');
 }
 function loginEnterEdit(el){
-  LOGIN.editing=true; el.classList.remove('foc'); el.focus();
-  try{ if(window.Native && window.Native.showKeyboard) window.Native.showKeyboard(); }catch(e){}
+  // بدل الاعتماد على لوحة مفاتيح الجهاز نفسه (تحتاج ماوس أو كيبورد خارجي
+  // غير متوفر عادة بأجهزة TV box)، نفتح لوحة مفاتيح افتراضية كاملة يتحكم
+  // فيها الريموت وحده (نفس أسلوب لوحة الـPIN) — طلب صريح من المستخدم.
+  LOGIN.editing=true; el.classList.remove('foc');
+  openLoginKeyboard(el);
 }
 function loginExitEdit(){
-  const ae=document.activeElement;
-  if(ae && ae.tagName==='INPUT') ae.blur();
+  closeLoginKeyboard();
   LOGIN.editing=false;
-  try{ if(window.Native && window.Native.hideKeyboard) window.Native.hideKeyboard(); }catch(e){}
   loginFocusApply();
+}
+function openLoginKeyboard(el){
+  LOGIN.kb.field=el; LOGIN.kb.r=0; LOGIN.kb.c=0;
+  el.classList.add('foc');
+  $('login_kb').classList.remove('off');
+  renderLoginKeyboard();
+}
+function closeLoginKeyboard(){
+  const f=LOGIN.kb.field; if(f) f.classList.remove('foc');
+  LOGIN.kb.field=null;
+  $('login_kb').classList.add('off');
+}
+function renderLoginKeyboard(){
+  const wrap=$('login_kb'); if(!wrap) return;
+  wrap.innerHTML='';
+  LOGIN_KB_ROWS.forEach(row=>{
+    const rEl=document.createElement('div'); rEl.className='lkb_row';
+    row.forEach(k=>{
+      const kEl=document.createElement('div');
+      kEl.className='lkb_key'+((k==='SPACE'||k==='DONE')?' wide':'');
+      kEl.textContent = k==='SPACE' ? '␣' : (k==='DONE' ? 'OK ✓' : ((LOGIN.kb.shift && /^[a-z]$/.test(k)) ? k.toUpperCase() : k));
+      rEl.appendChild(kEl);
+    });
+    wrap.appendChild(rEl);
+  });
+  focusLoginKeyboard();
+}
+function focusLoginKeyboard(){
+  const rows=document.querySelectorAll('#login_kb .lkb_row');
+  rows.forEach(r=>r.querySelectorAll('.lkb_key').forEach(k=>k.classList.remove('foc')));
+  const rEl=rows[LOGIN.kb.r]; if(!rEl) return;
+  const keys=rEl.querySelectorAll('.lkb_key');
+  if(keys[LOGIN.kb.c]) keys[LOGIN.kb.c].classList.add('foc');
+}
+function loginKbMove(dr, dc){
+  const rows=LOGIN_KB_ROWS;
+  if(dc!==0){
+    const row=rows[LOGIN.kb.r];
+    LOGIN.kb.c=Math.max(0, Math.min(row.length-1, LOGIN.kb.c+dc));
+    focusLoginKeyboard();
+  } else if(dr!==0){
+    LOGIN.kb.r=Math.max(0, Math.min(rows.length-1, LOGIN.kb.r+dr));
+    LOGIN.kb.c=Math.min(LOGIN.kb.c, rows[LOGIN.kb.r].length-1);
+    focusLoginKeyboard();
+  }
+}
+function loginKbPress(){
+  const row=LOGIN_KB_ROWS[LOGIN.kb.r]; const k=row[LOGIN.kb.c]; const f=LOGIN.kb.field;
+  if(!f) return;
+  if(k==='DONE'){ loginExitEdit(); return; }
+  if(k==='⌫'){ f.value=f.value.slice(0,-1); return; }
+  if(k==='⇧'){ LOGIN.kb.shift=!LOGIN.kb.shift; renderLoginKeyboard(); return; }
+  if(k==='SPACE'){ f.value+=' '; return; }
+  const ch=(LOGIN.kb.shift && /^[a-z]$/.test(k)) ? k.toUpperCase() : k;
+  f.value+=ch;
 }
 function setLoginStatus(msg, kind){
   const el=$('login_status'); if(!el) return;
@@ -1582,7 +1658,12 @@ async function doLogin(){
 
 function handleLoginKey(e, K){
   if(LOGIN.editing){
-    if(isBackKey(e)){ e.preventDefault(); loginExitEdit(); }
+    if(isBackKey(e)){ e.preventDefault(); loginExitEdit(); return; }
+    if(K.K_LEFT){ loginKbMove(0,-1); }
+    else if(K.K_RIGHT){ loginKbMove(0,1); }
+    else if(K.K_UP){ loginKbMove(-1,0); }
+    else if(K.K_DOWN){ loginKbMove(1,0); }
+    else if(K.K_OK){ loginKbPress(); }
     return;
   }
   if(isBackKey(e)) return;
