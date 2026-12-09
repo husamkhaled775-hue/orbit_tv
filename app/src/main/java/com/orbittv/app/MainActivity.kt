@@ -26,6 +26,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -228,9 +229,26 @@ class MainActivity : Activity() {
         trackSelector.parameters = trackSelector.buildUponParameters()
             .setConstrainAudioChannelCountToDeviceCapabilities(true)
             .build()
+        // بلاغ حقيقي من المستخدم: تأخير محسوس بفتح القناة (نفس درس تأخير
+        // بداية الأفلام بـVLC). الإعداد الافتراضي لـExoPlayer (DefaultLoadControl)
+        // بينتظر يجمّع حوالي 2.5 ثانية من البيانات قبل ما يطلع من حالة
+        // "Buffering" أول مرة — مناسب لفيديو عند الطلب بس زيادة عن اللزوم
+        // لبث مباشر (IPTV) وقت الفتح الأول. نخفّف "bufferForPlaybackMs" بس
+        // (أول تشغيل)، ونخلّي "bufferForPlaybackAfterRebufferMs" أعلى شوي
+        // (لو صار تقطّع لاحقًا أثناء المشاهدة، نرجع نجمّع كمية أوفر قبل ما
+        // نكمّل تشغيل، عشان ما يصير تقطيع متكرر كل ثانيتين على نت متذبذب).
+        val loadControl = DefaultLoadControl.Builder()
+            .setBufferDurationsMs(
+                DefaultLoadControl.DEFAULT_MIN_BUFFER_MS,
+                DefaultLoadControl.DEFAULT_MAX_BUFFER_MS,
+                500,
+                DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS
+            )
+            .build()
         val p = ExoPlayer.Builder(this, renderersFactory)
             .setMediaSourceFactory(mediaSourceFactory)
             .setTrackSelector(trackSelector)
+            .setLoadControl(loadControl)
             .setAudioAttributes(audioAttributes, /* handleAudioFocus= */ true)
             .build()
         playerView.player = p
