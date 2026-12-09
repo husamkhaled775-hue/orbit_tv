@@ -13,11 +13,26 @@ android {
         versionCode = ciVersionCode
         versionName = "1.0.$ciVersionCode"
     }
+    signingConfigs {
+        getByName("debug") {
+            // بدون هاد، كل بناء على GitHub Actions يوقّع بمفتاح debug عشوائي
+            // مختلف (لأنه كل مرة فيه جهاز افتراضي جديد)، فتثبيت نسخة جديدة
+            // فوق القديمة يفشل برسالة "App not installed" (توقيع مش متطابق).
+            // هيك منثبّت نفس المفتاح بكل نسخة، فالتحديث من داخل التطبيق يشتغل.
+            storeFile = file("../keystore/debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+        }
+        debug {
+            signingConfig = signingConfigs.getByName("debug")
         }
     }
     lint {
