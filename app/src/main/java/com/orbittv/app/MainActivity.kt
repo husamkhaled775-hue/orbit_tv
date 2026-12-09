@@ -28,6 +28,7 @@ import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.ui.PlayerView
 import android.os.Handler
 import android.os.Looper
@@ -168,18 +169,22 @@ class MainActivity : Activity() {
             .setUsage(C.USAGE_MEDIA)
             .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
             .build()
-        val p = ExoPlayer.Builder(this, renderersFactory)
-            .setMediaSourceFactory(mediaSourceFactory)
-            .setAudioAttributes(audioAttributes, /* handleAudioFocus= */ true)
-            .build()
         // سبب حقيقي ثاني موثّق لنفس العرض: محتوى صوت متعدد القنوات (5.1/7.1 —
         // شائع جدًا بترميز EAC3/AC3 بسيرفرات Xtream) ممكن يفشل فك تشفيره
         // للخرج الفعلي لو عدد قنوات الصوت أكبر مما يدعمه خرج الجهاز، حتى لو
         // الـvideo codec نفسه (eac3) كان سبق واشتغل بملف ثاني بعدد قنوات
         // مختلف. هاد القيد يخلي اختيار مسار الصوت يتأقلم مع إمكانيات الجهاز
-        // الفعلية بدل ما يفشل بصمت.
-        p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
+        // الفعلية بدل ما يفشل بصمت. (الدالة موجودة فقط على
+        // DefaultTrackSelector.Parameters.Builder، مش على TrackSelectionParameters
+        // الأساسية العامة — لهيك لازم DefaultTrackSelector صريح هون.)
+        val trackSelector = DefaultTrackSelector(this)
+        trackSelector.parameters = trackSelector.buildUponParameters()
             .setConstrainAudioChannelCountToDeviceCapabilities(true)
+            .build()
+        val p = ExoPlayer.Builder(this, renderersFactory)
+            .setMediaSourceFactory(mediaSourceFactory)
+            .setTrackSelector(trackSelector)
+            .setAudioAttributes(audioAttributes, /* handleAudioFocus= */ true)
             .build()
         playerView.player = p
         p.addListener(object : Player.Listener {
