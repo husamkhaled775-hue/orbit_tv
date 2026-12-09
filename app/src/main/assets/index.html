@@ -1571,12 +1571,25 @@ const WatchProgress = {
   KEY:'xtream_progress_v1',
   load(){ try{ return JSON.parse(localStorage.getItem(this.KEY)||'{}'); }catch(e){ return {}; } },
   save(map){ try{ localStorage.setItem(this.KEY, JSON.stringify(map)); }catch(e){} },
-  set(id, data){ const m=this.load(); m[id]=Object.assign({ts:Date.now()}, data); this.save(m); },
+  set(id, data){ if(!id) return; const m=this.load(); m[id]=Object.assign({ts:Date.now()}, data); this.save(m); },
+  remove(id){ if(!id) return; const m=this.load(); if(m[id]){ delete m[id]; this.save(m); } },
+  get(id){ if(!id) return null; return this.load()[id]||null; },
   list(){ const m=this.load(); return Object.keys(m).map(k=>Object.assign({id:k}, m[k])).sort((a,b)=>b.ts-a.ts); }
 };
-function buildContinueWatchingRow(){
+// علّة حقيقية خطيرة انصلحت هون: صف "Continue Watching" كان دايمًا بيرجع
+// homeRows[0] (نفسه) لما WatchProgress فاضي — وبما إنه ما في ولا مكان بكل
+// الكود كان ينادي WatchProgress.set() إطلاقًا (ولا حتى مرّة وحدة)، الصف كان
+// يضل عالقًا للأبد على بيانات mockItem() الأولى (ألوان متدرّجة بدون صور
+// حقيقية، وبدون xtream فعلي يعني الضغط عليها ما يشغّل شي حقيقي) — حتى بعد
+// نجاح تسجيل الدخول وتحميل الكتالوج الحقيقي بالكامل. هلأ منسجّل تقدّم
+// تشغيل حقيقي (راجع closePlayer) ومنرجع له؛ وإذا لسا ما في أي فيلم اتفرّج
+// عليه، منستخدم أول أفلام/مسلسلات حقيقية من الكتالوج (صور حقيقية + قابلة
+// للتشغيل فعليًا) بدل البيانات الوهمية، وبعنوان "Recently Added" الأصدق.
+function buildContinueWatchingRow(recentItems){
   const items=WatchProgress.list().map(p=>p.item).filter(Boolean);
-  return items.length ? {id:'continue', title:'Continue Watching', items} : homeRows[0];
+  if(items.length) return {id:'continue', title:'Continue Watching', items};
+  if(recentItems && recentItems.length) return {id:'continue', title:'Recently Added', items:recentItems.slice(0,10)};
+  return homeRows[0];
 }
 
 function xtreamVodToItem(v){
@@ -1645,7 +1658,7 @@ async function loadHomePreviewRows(creds, vodCats, seriesCats){
     ]);
     const movieItems=(vodStreams||[]).slice(0,20).map(xtreamVodToItem);
     const seriesItems=(seriesList||[]).slice(0,20).map(xtreamSeriesToItem);
-    homeRows[0]=buildContinueWatchingRow();
+    homeRows[0]=buildContinueWatchingRow([...movieItems, ...seriesItems]);
     if(movieItems.length) homeRows[1]={id:'trending', title:'Latest Movies', items:movieItems};
     if(seriesItems.length) homeRows[2]={id:'popular', title:'Latest Series', items:seriesItems};
     renderRows();
@@ -2520,6 +2533,14 @@ function openPlayer(item){
   try{
     if(window.Native && window.Native.startPlayback){
       window.Native.startPlayback(url);
+      // استكمال تشغيل حقيقي: لو فيه موضع محفوظ لهاد العنصر بالضبط (راجع
+      // closePlayer تحت)، منطلب من المشغّل يقفز له فورًا — هاد يلي بيخلي
+      // صف "Continue Watching" يرجع فعليًا يكمل من نفس المكان، مش بس يفتح
+      // الفيلم من البداية من جديد.
+      const saved=WatchProgress.get(item.id);
+      if(saved && saved.posMs>15000 && window.Native.seekPlayback){
+        try{ window.Native.seekPlayback(saved.posMs); }catch(e){}
+      }
       armBufferTimeout(PLAYER, ()=>{
         PLAYER.state='error';
         PLAYER.errorMsg='Connection is slow or the server is not responding — check your internet or subscription';
@@ -2529,10 +2550,22 @@ function openPlayer(item){
     else { PLAYER.state='nopreview'; renderPlayer(); }
   }catch(e){ PLAYER.state='error'; PLAYER.errorMsg=String(e); renderPlayer(); }
 }
+// نسجّل موضع التوقف الحقيقي هون (مش كل تكة أثناء التشغيل — فقط لما المستخدم
+// يسكر الشاشة فعليًا)، عشان صف "Continue Watching" بالصفحة الرئيسية يرجع
+// حقيقي بدل ما يضل عالق على بيانات تجريبية للأبد (علّة حقيقية انصلحت —
+// راجع buildContinueWatchingRow). عنصر شبه منتهي (آخر 5% أو أقل من 20 ثانية
+// متبقية) منشيله من "Continue Watching" بدل ما نخزّن تقدّم له أصلًا.
+function saveWatchProgress(){
+  const it=PLAYER.item; if(!it || !it.id) return;
+  const dur=PLAYER.durMs, pos=PLAYER.posMs;
+  if(dur>0 && pos>=dur-Math.min(dur*0.05, 20000)){ WatchProgress.remove(it.id); return; }
+  if(pos>15000) WatchProgress.set(it.id, {item:it, posMs:pos, durMs:dur});
+}
 function closePlayer(){
   clearBufferTimeout(PLAYER);
   if(PLAYER.uiHideTimer){ clearTimeout(PLAYER.uiHideTimer); PLAYER.uiHideTimer=null; }
   try{ if(window.Native && window.Native.stopPlayback) window.Native.stopPlayback(); }catch(e){}
+  saveWatchProgress();
   $('player').classList.add('off');
   exitFullscreenPlayback();
   if(PLAYER.fromScreen==='detail' && DET.item){ screen='detail'; focusDetail(); return; }
