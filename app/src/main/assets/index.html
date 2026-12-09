@@ -201,36 +201,50 @@
      كما هم بالضبط (راجع متغيّرات --login-art/--login-logo بـ:root)، وحقول
      حقيقية شغّالة (مش بكسلات) بنفس الطابع الأحمر/الذهبي عشان تضل قابلة
      للتعبئة بلوحة المفاتيح الافتراضية وتتجاوب مع أي قياس شاشة TV. */
-  #login{position:fixed;inset:0;z-index:260;overflow-y:auto;
-    background:radial-gradient(ellipse 900px 700px at 100% 0%, rgba(200,20,10,.35), transparent 60%),
-               radial-gradient(ellipse 700px 500px at 0% 100%, rgba(200,20,10,.18), transparent 60%),
+  /* display:flex + justify-content:center مع margin:auto عالعنصر الداخلي
+     (مش align-items:center) — هاي بالذات هي التقنية اللي بتعطي توسيط عمودي
+     حقيقي لما المحتوى أقصر من الشاشة، وبنفس الوقت ما بتعمل قص (clip) من
+     فوق لما المحتوى أطول من الشاشة (نفس علّة #login السابقة بالضبط) —
+     الـmargin:auto بيرجع صفر تلقائيًا بهالحالة فيبلش المحتوى من فوق وينزل
+     بالسكرول العادي، بدل ما يتقصّ متناظر من الطرفين. */
+  #login{position:fixed;inset:0;z-index:260;overflow-y:auto;display:flex;justify-content:center;
+    background:radial-gradient(ellipse 1100px 800px at 100% 0%, rgba(200,20,10,.4), transparent 62%),
+               radial-gradient(ellipse 900px 650px at 0% 100%, rgba(200,20,10,.22), transparent 62%),
                linear-gradient(180deg,#07070c,#0c0608 60%,#0a0507)}
-  .login_grid{display:flex;align-items:center;justify-content:center;gap:48px;max-width:1500px;margin:28px auto 40px;padding:0 28px}
-  .login_art{flex:0 0 auto;width:min(40vw,520px);aspect-ratio:814/927;
+  /* حجم المحتوى كبّرناه ليملأ الشاشة أكثر (ملاحظة من المستخدم: التصميم كان
+     صغير بنص الشاشة وبيضل فراغ أسود كبير حواليه) — لسا بعرض "محتوى" محدود
+     (مش صورة واحدة ممطوطة لكامل الشاشة) عشان الحقول تضل مقروءة ومريحة مهما
+     كان قياس الشاشة، بس هلأ أكبر بشكل ملحوظ وبياخد جزء أكبر فعليًا من المساحة */
+  /* .login_art ثابت العرض (flex:0 0 auto) و.login_wrap مرن (flex:1 1 ...
+     بدل عرض ثابت) عشان الصفّين سوا ما يتجاوزوا عرض الشاشة الفعلي ويطلعوا
+     مقصوصين من الطرفين — نفس فكرة الحل العام: نخلي العنصر المرن يصغر
+     (shrink) أول ما تضيق المساحة، بدل ما يفرض عرضه الثابت ويطفح عن الحاوية. */
+  .login_grid{display:flex;align-items:center;justify-content:center;gap:56px;max-width:94vw;margin:auto;padding:40px 28px}
+  .login_art{flex:0 0 auto;width:min(38vw,620px);aspect-ratio:814/927;
     background-image:var(--login-art);background-size:contain;background-repeat:no-repeat;background-position:center}
   @media (max-width:900px){ .login_art{display:none} }
-  .login_wrap{width:560px;max-width:100%;flex:0 0 auto}
+  .login_wrap{flex:1 1 480px;max-width:640px;min-width:0}
   .login_logo{width:100%;aspect-ratio:849/278;
     background-image:var(--login-logo);background-size:contain;background-repeat:no-repeat;background-position:center;
-    margin-bottom:18px}
-  .login_sub{font-size:14px;color:var(--txt-dim);margin-bottom:24px;text-align:center}
-  .lfield{display:flex;align-items:center;gap:14px;margin-bottom:16px;height:54px;padding:0 18px;border-radius:12px;
+    margin-bottom:22px}
+  .login_sub{font-size:16px;color:var(--txt-dim);margin-bottom:28px;text-align:center}
+  .lfield{display:flex;align-items:center;gap:16px;margin-bottom:18px;height:64px;padding:0 22px;border-radius:14px;
     background:linear-gradient(180deg,rgba(20,10,10,.9),rgba(10,6,8,.95));
     border:1px solid rgba(255,90,40,.35);box-shadow:0 0 0 1px rgba(255,255,255,.02) inset}
-  .lf_icon{flex:0 0 auto;width:20px;height:20px;color:#ff7a4a;display:flex;align-items:center;justify-content:center}
+  .lf_icon{flex:0 0 auto;width:24px;height:24px;color:#ff7a4a;display:flex;align-items:center;justify-content:center}
   .lf_icon svg{width:100%;height:100%;fill:currentColor}
-  .lfield label{flex:0 0 auto;font-size:14px;color:#ffcfae;font-weight:700;white-space:nowrap}
-  .lf_sep{flex:0 0 auto;width:1px;align-self:stretch;margin:12px 0;background:rgba(255,120,70,.3)}
+  .lfield label{flex:0 0 auto;font-size:16px;color:#ffcfae;font-weight:700;white-space:nowrap}
+  .lf_sep{flex:0 0 auto;width:1px;align-self:stretch;margin:14px 0;background:rgba(255,120,70,.3)}
   .lfield input{flex:1 1 auto;min-width:0;height:100%;border:0;background:transparent;
-    color:#fff;font-size:15px;padding:0;outline:none;font-family:inherit}
+    color:#fff;font-size:17px;padding:0;outline:none;font-family:inherit}
   /* :has() بتغطي أغلب أجهزة Android TV الحديثة (Chromium WebView 105+)
      وبتلوّن كامل الإطار عند التركيز — بس منضيف تظليل مباشر على الحقل نفسه
      كـfallback لأي WebView أقدم ما بيدعم :has() بعد، عشان التركيز يضل واضح
      بصريًا بكل الحالات */
   .lfield input.foc{box-shadow:0 0 0 2px rgba(255,90,31,.5) inset}
   .lfield:has(input.foc){border-color:var(--accent,#ff5a1f);box-shadow:0 0 0 2px rgba(255,90,31,.35)}
-  .lbtn{height:52px;border-radius:12px;background:linear-gradient(180deg,#ff4133,#a8120a);display:flex;align-items:center;
-    justify-content:center;gap:10px;font-size:16px;font-weight:800;margin-top:14px;color:#fff;cursor:pointer;
+  .lbtn{height:62px;border-radius:14px;background:linear-gradient(180deg,#ff4133,#a8120a);display:flex;align-items:center;
+    justify-content:center;gap:12px;font-size:18px;font-weight:800;margin-top:16px;color:#fff;cursor:pointer;
     box-shadow:0 4px 14px rgba(180,20,10,.4)}
   .lbtn.foc{filter:brightness(1.2);box-shadow:0 0 0 2px #fff,0 4px 14px rgba(180,20,10,.6)}
   .lbtn_arrow{font-size:18px;line-height:1}
