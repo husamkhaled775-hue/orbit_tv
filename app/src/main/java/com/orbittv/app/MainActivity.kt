@@ -267,6 +267,22 @@ class MainActivity : Activity() {
     }
 
     // ---------------- محرك VLC المدمج (أفلام/مسلسلات) ----------------
+    // امتداد الملف (container_extension من رد سيرفر Xtream نفسه، مش تخمين
+    // منا) بيدلّنا مباشرة على نوع الحاوية الحقيقي، فمنقدر نطلب من libVLC
+    // يستخدم الـdemuxer المناسب فورًا بدل ما يفحص البيانات نفسها أول
+    // (خطوة فحص probe تاخد وقت، وهي جزء من سبب بطء بداية التشغيل). لو
+    // الامتداد مش من الأنواع الشائعة المعروفة، منرجع null ونخلي libVLC
+    // يفحص لحاله (أسلم من تخمين غلط لامتداد نادر).
+    private fun demuxHintFor(url: String): String? {
+        val ext = url.substringAfterLast('.', "").substringBefore('?').lowercase()
+        return when (ext) {
+            "mp4", "m4v", "mov" -> "mp4"
+            "mkv" -> "mkv"
+            "avi" -> "avi"
+            "ts" -> "ts"
+            else -> null
+        }
+    }
     private fun ensureVlcPlayer(): VlcMediaPlayer {
         vlcPlayer?.let { return it }
         val mp = VlcMediaPlayer(libVlc)
@@ -963,6 +979,17 @@ class MainActivity : Activity() {
                     // الانتظار قبل ما يبلّش العرض، بدون ما ننزلها لصفر (يلي
                     // ممكن يسبب تقطيع/buffering متكرر لو النت متذبذب).
                     media.addOption(":network-caching=300")
+                    // بناء 63 خفّف التخزين المؤقت بس المستخدم قال ما تغيّر
+                    // شي محسوس — يعني الوقت غالبًا ضايع بمرحلة أخرى: libVLC
+                    // بيفحص (probe) نوع الحاوية (container) من البيانات نفسها
+                    // قبل ما يقرر شو demuxer يستخدم، وهاي الفحصة ممكن تاخد وقت
+                    // محسوس خصوصًا على بث شبكي. بما إنه نوع الحاوية (mp4/mkv/
+                    // avi/ts) موجود أصلًا وموثوق من رد سيرفر Xtream نفسه
+                    // (container_extension بـindex.html)، منقدر نعطي libVLC
+                    // تلميح مباشر ونوفّر خطوة الفحص الكاملة. ملاحظة: التلميح
+                    // هاد اتجرب مرة قبل وانشال لأنه اتهمناه (غلط) بسبب التجمّد
+                    // — السبب الحقيقي كان إعادة استخدام المشغّل (فوق)، مش هاد.
+                    demuxHintFor(url)?.let { media.addOption(":demux=$it") }
                     mp.media = media
                     media.release()
                     mp.play()
