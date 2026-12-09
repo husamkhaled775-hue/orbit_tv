@@ -591,11 +591,22 @@ const LazyImg = {
 // لحاله، مش موروثين من اتجاه الواجهة فقط — هيك اسم عربي طويل ما ينقص من
 // أول الكلمة المهمة ويضل يبيّن بس كلمة مكرّرة متل "فائقة الوضوح" بكل صف
 function isRtlText(s){ return /[֑-߿יִ-﷽ﹰ-ﻼ]/.test(s||''); }
+// طلب صريح من المستخدم: ما يحب يشوف مربع لون عشوائي (gradient) يومض لحظة
+// وبعدين يتبدّل لصورة الفيلم الحقيقية — حاسس إنه بيشبه عطل/رجوع لبيانات
+// وهمية (نفس إحساس علّة الـContinue Watching يلي انصلحت). ما فينا نخلي
+// الصورة الحقيقية تطلع "فورًا" بما إنها لازم تتحمّل عبر الشبكة من سيرفره —
+// هاد وقت تحميل حقيقي مش شي منتحكم فيه — بس منقدر نخلي الانتقال أهدأ
+// وأقل لفت نظر: عنصر عنده صورة حقيقية قادمة (it.poster) ياخد خلفية محايدة
+// غامقة بدل اللون الملوّن المميز، فبيحس المستخدم إنه "عم يحمّل" مش إنه
+// "طلع إشي غلط وبعدين انصلح". اللون المميز يضل بس للعناصر يلي أصلًا
+// ما إلها صورة حقيقية إطلاقًا (mock/بدون poster).
+const POSTER_LOADING_BG = 'linear-gradient(135deg,#1b1e2b,#242838)';
 function lazyBgAttrs(it){
   // background-image (مش الاختزال background) عشان ما نصفّر background-size/
   // position المحدّدين على مستوى CSS (CenterCrop/FitCenter) — الاختزال
   // background بيعيدهم لقيمتهم الافتراضية لو استُخدم هون
-  return it.poster ? `style="background-image:${it.bg}" data-src="${it.poster}"` : `style="background-image:${it.bg}"`;
+  if(it.poster) return `style="background-image:${POSTER_LOADING_BG}" data-src="${it.poster}"`;
+  return `style="background-image:${it.bg}"`;
 }
 
 /* ---------------- بيانات تجريبية (بديلة عن Xtream لهاي الخطوة فقط) ---------------- */
