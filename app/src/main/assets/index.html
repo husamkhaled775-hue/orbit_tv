@@ -1246,6 +1246,16 @@ function detailActions(item){
   return acts;
 }
 
+// طلب صريح من المستخدم: اختيار قناة مباشرة (Live) من شاشة التصفّح لازم يشغّلها
+// فورًا (زي أي تطبيق IPTV عادي)، من غير ما يمر أول بشاشة "تفاصيل" فاضية
+// (بدون قصة/ممثلين أصلًا بالنسبة لقناة) وزر Play إضافي لازم يضغطه قبل ما
+// يشوف البث. الأفلام والمسلسلات لسا تفتح شاشة التفاصيل عادي (فيها معلومة
+// حقيقية مفيدة: السنة، النوع، الحلقات...).
+function openItem(it){
+  if(!it) return;
+  if(it.kind==='live') openLiveOverlay(it);
+  else openDetail(it);
+}
 function openDetail(item){
   // نحفظ من وين انفتحت التفاصيل (الصفحة الرئيسية أو شاشة التصفّح) عشان
   // الرجوع (Back) يرجع بالضبط لنفس الشاشة وموضع المؤشر، بدل ما يقفز
@@ -2115,7 +2125,7 @@ function appendBrowseGridCards(items, startIndex){
     const c=document.createElement('div'); c.className='gcard kind-'+(it.kind||'movie'); c.dataset.i=i;
     const epgHtml = it.kind==='live' ? `<div class="gepg none" data-epg-ch="${it.epgChannelId||''}">—</div><div class="gepgbar"><div class="gepgfill" style="width:0%"></div></div>` : '';
     c.innerHTML = `<div class="gposter" ${lazyBgAttrs(it)}></div><div class="gname" dir="${isRtlText(it.name)?'rtl':'ltr'}">${it.name}</div>${epgHtml}`;
-    c.addEventListener('click', ()=>{ BROWSE.idx=i; BROWSE.zone='grid'; focusBrowse(); openDetail(BROWSE.items[i]); });
+    c.addEventListener('click', ()=>{ BROWSE.idx=i; BROWSE.zone='grid'; focusBrowse(); openItem(BROWSE.items[i]); });
     frag.appendChild(c);
   });
   grid.appendChild(frag);
@@ -2203,7 +2213,7 @@ function handleBrowseKey(e,K){
   } else if(K.K_RIGHT){
     if(BROWSE.idx<BROWSE.items.length-1){ BROWSE.idx++; focusBrowse(); maybeLoadBrowseMore(); }
   } else if(K.K_OK){
-    const it=BROWSE.items[BROWSE.idx]; if(it) openDetail(it);
+    const it=BROWSE.items[BROWSE.idx]; if(it) openItem(it);
   }
 }
 
