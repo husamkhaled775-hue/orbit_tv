@@ -279,6 +279,50 @@ class MainActivity : Activity() {
         return mp
     }
 
+    // بلاغ حقيقي من المستخدم: كادر آخر فيلم كان شغال بيظهر لحظة فتح فيلم
+    // جديد (قبل ما الفيديو الجديد يبدأ يرسم). نفس بالضبط علّة ExoPlayer
+    // القديمة اللي انحلّت بـsetKeepContentOnPlayerReset(false) — بس
+    // VLCVideoLayout (Surface/TextureView داخلي تابع لمكتبة VLC نفسها) ما
+    // عنده خيار مكافئ معروض كـAPI عام. الحل الأضمن: نبني SurfaceView/
+    // TextureView جديد بالكامل لكل تشغيل بدل ما نعيد استخدام نفس الطبقة،
+    // عشان آخر بكسلات مرسومة ما تضل عالقة على سطح معاد استخدامه.
+    private fun resetVlcEngine() {
+        try { vlcPlayer?.stop() } catch (ignored: Throwable) { }
+        try { vlcPlayer?.detachViews() } catch (ignored: Throwable) { }
+        try { vlcPlayer?.release() } catch (ignored: Throwable) { }
+        vlcPlayer = null
+        try {
+            val parent = vlcVideoLayout.parent as? FrameLayout
+            val idx = parent?.indexOfChild(vlcVideoLayout) ?: -1
+            parent?.removeView(vlcVideoLayout)
+            vlcVideoLayout = VLCVideoLayout(this)
+            if (parent != null) {
+                val lp = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT, Gravity.CENTER)
+                if (idx >= 0) parent.addView(vlcVideoLayout, idx, lp) else parent.addView(vlcVideoLayout, lp)
+            }
+        } catch (ignored: Throwable) { }
+    }
+
+    // تخمين نوع الحاوية (demuxer) مباشرة من امتداد الرابط (نفس امتداد
+    // container_extension يلي أصلًا جاي من Xtream) بدل ما نترك VLC يجرب كل
+    // ديمكسر مسجّل وحدة ورا وحدة لحاله — بلاغ حقيقي من المستخدم: وقت فتح
+    // الأفلام (ملفات أكبر) أطول بوضوح من المسلسلات (حلقات أصغر، 20 ثانية
+    // مقابل 5)، وهاد نمط معروف لمشكلة "تجربة كل ديمكسر" اللي بتتفاقم كل ما
+    // كبر حجم الملف. هاي محاولة تخفيف مبنية على تحليل الكود فقط — ما
+    // قدرت أجرّبها فعليًا ضد سيرفر Xtream الحقيقي تبعك من هون، فلو ما
+    // أثّرت بالفرق المحسوس، هاد رح يحتاج فيديو/تفاصيل أكتر منك لتشخيص أدق.
+    private fun demuxHintFor(url: String): String? {
+        val ext = url.substringBefore('?').substringAfterLast('.', "").lowercase()
+        return when (ext) {
+            "mp4", "m4v", "mov" -> "mp4"
+            "mkv" -> "mkv"
+            "avi" -> "avi"
+            "ts" -> "ts"
+            "m3u8" -> "hls"
+            else -> null
+        }
+    }
+
     private fun startVlcPosTicker() {
         stopVlcPosTicker()
         val r = object : Runnable {
@@ -717,10 +761,19 @@ class MainActivity : Activity() {
             runOnUiThread {
                 try {
                     stopVlcPosTicker()
+                    // نعيد بناء طبقة العرض من الصفر بدل إعادة استخدامها — بلاغ
+                    // حقيقي من المستخدم: كادر الفيلم السابق كان يظهر لحظة فتح
+                    // فيلم جديد (راجع تعليق resetVlcEngine فوق لسبب هاد الاختيار).
+                    resetVlcEngine()
                     val mp = ensureVlcPlayer()
-                    mp.stop()
                     val media = VlcMedia(libVlc, Uri.parse(url))
                     media.setHWDecoderEnabled(true, false)
+                    // محاولة تخفيف وقت التحميل الأولي (بلاغ حقيقي: 20 ثانية
+                    // للأفلام مقابل 5 للمسلسلات — راجع تعليق demuxHintFor):
+                    // (1) نلمّح لنوع الحاوية صراحة بدل تجربة كل ديمكسر، (2) نخفّض
+                    // سقف التخزين المؤقت الشبكي الافتراضي (1000) لتشغيل أسرع.
+                    demuxHintFor(url)?.let { media.addOption(":demux=$it") }
+                    media.addOption(":network-caching=600")
                     mp.media = media
                     media.release()
                     mp.play()
