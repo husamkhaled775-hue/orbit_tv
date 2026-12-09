@@ -180,9 +180,15 @@
   .epdur{font-size:11.5px;color:rgba(255,255,255,.4)}
 
   /* ---------------- شاشة تسجيل الدخول (Xtream Codes) ---------------- */
-  #login{position:fixed;inset:0;z-index:260;background:var(--bg);display:flex;align-items:center;justify-content:center}
+  /* ملاحظة مهمة: #login سابقًا كان display:flex + align-items:center، وهاد
+     بيعمل قص (clip) للمحتوى من فوق ومن تحت لو طوله أكبر من ارتفاع الشاشة
+     الفعلي (زي أجهزة TV box بدقة أقل) — بالضبط هيك اختفى صف "#+=ـ/DONE"
+     بلوحة المفاتيح عند المستخدم، مش لأنه ما انضاف أصلًا. الحل: overflow-y:auto
+     حقيقي + margin:auto بدل flex-center، بالإضافة لـscrollIntoView عند كل
+     تركيز (focus) حتى لو الشاشة قصيرة يوصل المستخدم لأي مفتاح بالريموت. */
+  #login{position:fixed;inset:0;z-index:260;background:var(--bg);overflow-y:auto}
   #login.off{display:none}
-  .login_wrap{width:560px}
+  .login_wrap{width:560px;margin:32px auto 40px}
   .login_logo{font-size:30px;font-weight:800;color:var(--accent);margin-bottom:6px;text-align:center}
   .login_sub{font-size:14px;color:var(--txt-dim);margin-bottom:28px;text-align:center}
   .lfield{margin-bottom:16px}
@@ -1553,7 +1559,7 @@ function loginFocusApply(){
   const list=loginControls();
   if(LOGIN.idx>=list.length) LOGIN.idx=list.length-1;
   if(LOGIN.idx<0) LOGIN.idx=0;
-  const el=list[LOGIN.idx]; if(el) el.classList.add('foc');
+  const el=list[LOGIN.idx]; if(el){ el.classList.add('foc'); el.scrollIntoView({block:'nearest', behavior:'smooth'}); }
 }
 function loginEnterEdit(el){
   // بدل الاعتماد على لوحة مفاتيح الجهاز نفسه (تحتاج ماوس أو كيبورد خارجي
@@ -1599,7 +1605,8 @@ function focusLoginKeyboard(){
   rows.forEach(r=>r.querySelectorAll('.lkb_key').forEach(k=>k.classList.remove('foc')));
   const rEl=rows[LOGIN.kb.r]; if(!rEl) return;
   const keys=rEl.querySelectorAll('.lkb_key');
-  if(keys[LOGIN.kb.c]) keys[LOGIN.kb.c].classList.add('foc');
+  const kEl=keys[LOGIN.kb.c];
+  if(kEl){ kEl.classList.add('foc'); kEl.scrollIntoView({block:'nearest', behavior:'smooth'}); }
 }
 function loginKbMove(dr, dc){
   const rows=currentKbRows();
