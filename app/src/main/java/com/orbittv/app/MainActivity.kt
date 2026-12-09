@@ -346,18 +346,32 @@ class MainActivity : Activity() {
                     // HttpURLConnection ما بتتابع التحويل (redirect) تلقائيًا لو
                     // غيّر البروتوكول (http<->https) — شائع جدًا بسيرفرات Xtream
                     // الحقيقية اللي وراها Cloudflare أو بروكسي عكسي بيفرض https،
-                    // فنتابعه يدويًا هون
-                    var c: HttpURLConnection
+                    // فنتابعه يدويًا هون.
+                    //
+                    // علّة حقيقية انصلحت هون: كل مهلة (connectTimeout/readTimeout)
+                    // كانت تنطبق لكل "قفزة" تحويل (redirect) لحالها — يعني لو
+                    // السيرفر عمل مثلاً 3 تحويلات وكل وحدة بطيئة/عالقة، الوقت
+                    // الكلي قبل ما ترجع أي استجابة (حتى لو خطأ) كان يقدر يوصل
+                    // لدقائق، وهيك كانت تظهر شاشة تسجيل الدخول عالقة ع"Connecting…"
+                    // لوقت طويل جدًا رغم إنها كانت رح ترجع خطأ أخيرًا. هلأ نحط
+                    // مهلة إجمالية (overallDeadlineMs) على كامل حلقة التحويلات،
+                    // فإذا تجاوزناها منرجع 504 فورًا بدل ما نكمل نجرب قفزات جديدة.
+                    val startMs = System.currentTimeMillis()
+                    val overallDeadlineMs = 10000L
+                    var c: HttpURLConnection? = null
                     var redirects = 0
+                    var timedOut = false
                     while (true) {
-                        c = URL(target).openConnection() as HttpURLConnection
-                        c.connectTimeout = 15000
-                        c.readTimeout = 20000
-                        c.instanceFollowRedirects = false
-                        c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android) ORBITTV")
-                        val code = c.responseCode
+                        if (System.currentTimeMillis() - startMs > overallDeadlineMs) { timedOut = true; break }
+                        val cc = URL(target).openConnection() as HttpURLConnection
+                        c = cc
+                        cc.connectTimeout = 4000
+                        cc.readTimeout = 6000
+                        cc.instanceFollowRedirects = false
+                        cc.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android) ORBITTV")
+                        val code = cc.responseCode
                         if (code in 300..399 && redirects < 6) {
-                            val loc = c.getHeaderField("Location")
+                            val loc = cc.getHeaderField("Location")
                             if (loc.isNullOrEmpty()) break
                             target = if (loc.startsWith("http://") || loc.startsWith("https://")) loc
                                       else URL(URL(target), loc).toString()
@@ -366,8 +380,15 @@ class MainActivity : Activity() {
                         }
                         break
                     }
-                    val code = c.responseCode
-                    val stream = (if (code >= 400) c.errorStream else c.inputStream)
+                    if (timedOut || c == null) {
+                        return WebResourceResponse(
+                            "application/json", "utf-8", 504, "Gateway Timeout", cors,
+                            ByteArrayInputStream("server took too long to respond".toByteArray())
+                        )
+                    }
+                    val finalConn = c
+                    val code = finalConn.responseCode
+                    val stream = (if (code >= 400) finalConn.errorStream else finalConn.inputStream)
                         ?: ByteArrayInputStream(ByteArray(0))
                     WebResourceResponse(
                         "application/json", "utf-8", code,

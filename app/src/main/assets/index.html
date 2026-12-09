@@ -223,7 +223,20 @@
   .login_art{flex:0 0 auto;width:min(38vw,620px);aspect-ratio:814/927;
     background-image:var(--login-art);background-size:contain;background-repeat:no-repeat;background-position:center}
   @media (max-width:900px){ .login_art{display:none} }
-  .login_wrap{flex:1 1 480px;max-width:640px;min-width:0}
+  /* طلب صريح من المستخدم: لوحة المفاتيح الافتراضية تطلع يسار الحقول (مش
+     تحتها متل قبل) وقت التحرير الفعلي — .login_wrap صارت صف أفقي (لوحة
+     مفاتيح + عمود حقول) بدل عمود واحد. لمّا اللوحة مقفلة (.off) بتختفي
+     تمامًا من الـflex فعمود الحقول يرجع ياخذ العرض الطبيعي لحاله. وقت فتح
+     اللوحة (#login.kb-open) منخفي صورة الديكور الجانبية عشان نفسح مجال
+     حقيقي للوحة من غير ما نصغّر الحقول أو نطفح عن عرض الشاشة. */
+  .login_wrap{flex:1 1 480px;max-width:640px;min-width:0;display:flex;gap:26px;align-items:flex-start}
+  #login.kb-open .login_art{display:none}
+  #login.kb-open .login_wrap{max-width:1060px}
+  .login_fields{flex:1 1 360px;min-width:0}
+  @media (max-width:1050px){
+    .login_wrap{flex-direction:column}
+    .loginkb{width:100%!important}
+  }
   .login_logo{width:100%;aspect-ratio:849/278;
     background-image:var(--login-logo);background-size:contain;background-repeat:no-repeat;background-position:center;
     margin-bottom:22px}
@@ -253,7 +266,7 @@
   /* لوحة مفاتيح افتراضية يتحكم فيها الريموت بالكامل (D-pad + OK) — بديل
      كامل عن الاعتماد على لوحة مفاتيح الجهاز/الماوس لإدخال Server/Username/
      Password، بناءً على طلب صريح من المستخدم */
-  .loginkb{margin-top:20px}
+  .loginkb{flex:0 0 480px;width:480px}
   .loginkb.off{display:none}
   .lkb_row{display:flex;justify-content:center;gap:7px;margin-bottom:7px}
   .lkb_key{min-width:40px;height:40px;padding:0 10px;border-radius:7px;background:var(--pill);
@@ -465,29 +478,31 @@
     <div class="login_grid">
       <div class="login_art"></div>
       <div class="login_wrap">
-        <div class="login_logo"></div>
-        <div class="login_sub">Sign in with your Xtream Codes subscription</div>
-        <div class="lfield">
-          <span class="lf_icon"><svg viewBox="0 0 24 24"><path d="M4 4h16a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zm0 9h16a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1zm2.5-5.5h.01M6.5 17.5h.01"/><circle cx="6.5" cy="7.5" r="1"/><circle cx="6.5" cy="17.5" r="1"/></svg></span>
-          <label>Host</label>
-          <span class="lf_sep"></span>
-          <input type="text" id="lf_server" placeholder="Enter Host URL" autocomplete="off">
-        </div>
-        <div class="lfield">
-          <span class="lf_icon"><svg viewBox="0 0 24 24"><path d="M12 12a5 5 0 1 0 0-10 5 5 0 0 0 0 10zm0 2c-4.4 0-8 2.2-8 5v1a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-1c0-2.8-3.6-5-8-5z"/></svg></span>
-          <label>Username</label>
-          <span class="lf_sep"></span>
-          <input type="text" id="lf_user" placeholder="Enter Username" autocomplete="off">
-        </div>
-        <div class="lfield">
-          <span class="lf_icon"><svg viewBox="0 0 24 24"><path d="M12 2a4 4 0 0 0-4 4v3H7a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V10a1 1 0 0 0-1-1h-1V6a4 4 0 0 0-4-4zm0 2a2 2 0 0 1 2 2v3h-4V6a2 2 0 0 1 2-2z"/></svg></span>
-          <label>Password</label>
-          <span class="lf_sep"></span>
-          <input type="password" id="lf_pass" placeholder="Enter Password" autocomplete="off">
-        </div>
-        <div class="lbtn" id="lf_submit"><span>Login</span><span class="lbtn_arrow">→</span></div>
-        <div class="login_status" id="login_status"></div>
         <div class="loginkb off" id="login_kb"></div>
+        <div class="login_fields">
+          <div class="login_logo"></div>
+          <div class="login_sub">Sign in with your Xtream Codes subscription</div>
+          <div class="lfield">
+            <span class="lf_icon"><svg viewBox="0 0 24 24"><path d="M4 4h16a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zm0 9h16a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1zm2.5-5.5h.01M6.5 17.5h.01"/><circle cx="6.5" cy="7.5" r="1"/><circle cx="6.5" cy="17.5" r="1"/></svg></span>
+            <label>Host</label>
+            <span class="lf_sep"></span>
+            <input type="text" id="lf_server" placeholder="Enter Host URL" autocomplete="off">
+          </div>
+          <div class="lfield">
+            <span class="lf_icon"><svg viewBox="0 0 24 24"><path d="M12 12a5 5 0 1 0 0-10 5 5 0 0 0 0 10zm0 2c-4.4 0-8 2.2-8 5v1a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-1c0-2.8-3.6-5-8-5z"/></svg></span>
+            <label>Username</label>
+            <span class="lf_sep"></span>
+            <input type="text" id="lf_user" placeholder="Enter Username" autocomplete="off">
+          </div>
+          <div class="lfield">
+            <span class="lf_icon"><svg viewBox="0 0 24 24"><path d="M12 2a4 4 0 0 0-4 4v3H7a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V10a1 1 0 0 0-1-1h-1V6a4 4 0 0 0-4-4zm0 2a2 2 0 0 1 2 2v3h-4V6a2 2 0 0 1 2-2z"/></svg></span>
+            <label>Password</label>
+            <span class="lf_sep"></span>
+            <input type="text" id="lf_pass" placeholder="Enter Password" autocomplete="off">
+          </div>
+          <div class="lbtn" id="lf_submit"><span>Login</span><span class="lbtn_arrow">→</span></div>
+          <div class="login_status" id="login_status"></div>
+        </div>
       </div>
     </div>
   </div>
@@ -1369,10 +1384,20 @@ const Xtream = {
     return this.apiBase(creds)+'/player_api.php?'+q.toString();
   },
   rawFetch(url){
-    if(window.Native && window.Native.getCreds){
-      return fetch('http://proxy.local/?u='+encodeURIComponent(url), {cache:'no-store'});
-    }
-    return fetch(url, {cache:'no-store'});
+    // علّة حقيقية انصلحت هون: قبل هيك ما كان في أي حد زمني على طرف الجافاسكربت
+    // — لو تعليق حقيقي (حتى لو نادر) صار بطرف الـNative (بروكسي proxy.local)
+    // أو بالاتصال نفسه، الـPromise كانت ممكن تضل معلّقة "للأبد" وشاشة تسجيل
+    // الدخول تضل عالقة ع"Connecting…" بدون أي رسالة خطأ إطلاقًا — بالضبط
+    // الشكوى اللي وصلت من المستخدم. هلأ منحط سقف زمني (race) من طرف
+    // الجافاسكربت نفسه كخط دفاع أخير، فمهما صار بالطرف التاني، المستخدم
+    // أكيد رح ياخذ رسالة واضحة خلال ثوانٍ معدودة بدل ما يضل ينتظر بلا نهاية.
+    const real = (window.Native && window.Native.getCreds)
+      ? fetch('http://proxy.local/?u='+encodeURIComponent(url), {cache:'no-store'})
+      : fetch(url, {cache:'no-store'});
+    const timeout = new Promise((_,reject)=>{
+      setTimeout(()=>reject(new Error('Connection timed out — check the host address and your internet connection')), 20000);
+    });
+    return Promise.race([real, timeout]);
   },
   async call(creds, params){
     const r=await this.rawFetch(this.apiUrl(creds, params));
@@ -1643,12 +1668,14 @@ function openLoginKeyboard(el){
   LOGIN.kb.field=el; LOGIN.kb.page='letters'; LOGIN.kb.r=0; LOGIN.kb.c=0;
   el.classList.add('foc');
   $('login_kb').classList.remove('off');
+  $('login').classList.add('kb-open');
   renderLoginKeyboard();
 }
 function closeLoginKeyboard(){
   const f=LOGIN.kb.field; if(f) f.classList.remove('foc');
   LOGIN.kb.field=null;
   $('login_kb').classList.add('off');
+  $('login').classList.remove('kb-open');
 }
 function renderLoginKeyboard(){
   const wrap=$('login_kb'); if(!wrap) return;
