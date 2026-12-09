@@ -347,8 +347,8 @@ class MainActivity : Activity() {
                         vlcPlaybackStartedAtMs = 0L // ما نحسب أي Playing تاني (Resume بعد Pause) كأنه بداية جديدة
                         vlcFirstBufferingAtMs = 0L
                         try {
-                            val statsObj = org.videolan.libvlc.interfaces.IMedia.Stats()
-                            if (mp.media?.getStats(statsObj) == true) {
+                            val statsObj = mp.media?.getStats()
+                            if (statsObj != null) {
                                 vlcLastInputKbps = statsObj.inputBitrate
                                 vlcLastDemuxKbps = statsObj.demuxBitrate
                                 vlcLastReadKB = (statsObj.demuxReadBytes.toLong()) / 1024L
