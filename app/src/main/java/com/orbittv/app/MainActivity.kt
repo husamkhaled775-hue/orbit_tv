@@ -313,26 +313,6 @@ class MainActivity : Activity() {
         try { ensureVlcPlayer().stop() } catch (ignored: Throwable) { }
     }
 
-    // تخمين نوع الحاوية (demuxer) مباشرة من امتداد الرابط (نفس امتداد
-    // container_extension يلي أصلًا جاي من Xtream) بدل ما نترك VLC يجرب كل
-    // ديمكسر مسجّل وحدة ورا وحدة لحاله — بلاغ حقيقي من المستخدم: وقت فتح
-    // الأفلام (ملفات أكبر) أطول بوضوح من المسلسلات (حلقات أصغر، 20 ثانية
-    // مقابل 5)، وهاد نمط معروف لمشكلة "تجربة كل ديمكسر" اللي بتتفاقم كل ما
-    // كبر حجم الملف. هاي محاولة تخفيف مبنية على تحليل الكود فقط — ما
-    // قدرت أجرّبها فعليًا ضد سيرفر Xtream الحقيقي تبعك من هون، فلو ما
-    // أثّرت بالفرق المحسوس، هاد رح يحتاج فيديو/تفاصيل أكتر منك لتشخيص أدق.
-    private fun demuxHintFor(url: String): String? {
-        val ext = url.substringBefore('?').substringAfterLast('.', "").lowercase()
-        return when (ext) {
-            "mp4", "m4v", "mov" -> "mp4"
-            "mkv" -> "mkv"
-            "avi" -> "avi"
-            "ts" -> "ts"
-            "m3u8" -> "hls"
-            else -> null
-        }
-    }
-
     private fun startVlcPosTicker() {
         stopVlcPosTicker()
         val r = object : Runnable {
@@ -929,12 +909,15 @@ class MainActivity : Activity() {
                     val mp = ensureVlcPlayer()
                     val media = VlcMedia(libVlc, Uri.parse(url))
                     media.setHWDecoderEnabled(true, false)
-                    // محاولة تخفيف وقت التحميل الأولي (بلاغ حقيقي: 20 ثانية
-                    // للأفلام مقابل 5 للمسلسلات — راجع تعليق demuxHintFor):
-                    // (1) نلمّح لنوع الحاوية صراحة بدل تجربة كل ديمكسر، (2) نخفّض
-                    // سقف التخزين المؤقت الشبكي الافتراضي (1000) لتشغيل أسرع.
-                    demuxHintFor(url)?.let { media.addOption(":demux=$it") }
-                    media.addOption(":network-caching=600")
+                    // تراجعنا عمدًا عن محاولة سابقة بتلميح نوع الحاوية صراحة
+                    // (:demux=...) وخفض :network-caching لتسريع وقت التحميل:
+                    // المستخدم أرسل فيديو حقيقي يوثّق إنها سبّبت تجمّد كامل
+                    // للتطبيق (لا صوت ولا صورة، عالق على "Buffering…" للأبد،
+                    // الجهاز نفسه صار ثقيل) — على الأغلب لأنه تلميح الحاوية
+                    // كان غلط لمحتوى فعلي ما يطابق امتداد الرابط، وفرض ديمكسر
+                    // غلط عطّل VLC كليًا بدل تسريعه. رجّعناها لأبسط إعداد
+                    // (بدون أي خيارات إضافية) وهو بالضبط يلي كان شغال صوت
+                    // وصورة مع بعض بالبناء #54.
                     mp.media = media
                     media.release()
                     mp.play()
