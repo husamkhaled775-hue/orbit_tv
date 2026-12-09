@@ -2730,7 +2730,8 @@ function renderPlayer(){
     <div class="pl_bottom">
       <div class="pl_bar"><div class="pl_fill" style="width:${pct.toFixed(1)}%"></div></div>
       <div class="pl_time">${fmtPlayerTime(PLAYER.posMs)} / ${fmtPlayerTime(PLAYER.durMs)}</div>
-    </div>`;
+    </div>
+    <div id="pl_diag" style="position:absolute;top:6px;left:6px;font-size:11px;opacity:0.55;color:#fff;pointer-events:none">${PLAYER.diag||''}</div>`;
 }
 // تحديث خفيف لموضع التشغيل فقط (الوقت + شريط التقدّم) بدون إعادة بناء كل
 // innerHTML الشاشة من الصفر — هاد الفرق بين تحديث كل نص/وسم من جديد كل نص
@@ -2746,6 +2747,12 @@ function updatePlayerProgress(){
   const pct = PLAYER.durMs>0 ? Math.max(0, Math.min(100, (PLAYER.posMs/PLAYER.durMs)*100)) : 0;
   bar.style.width = pct.toFixed(1)+'%';
   time.textContent = fmtPlayerTime(PLAYER.posMs)+' / '+fmtPlayerTime(PLAYER.durMs);
+  // نص تشخيصي صغير (راجع buildVlcDiagString بـMainActivity.kt) — بيشمل
+  // startupMs (وقت فعلي من استدعاء startPlaybackVlc لحد أول كادر حقيقي)
+  // عشان نقيس وين فعليًا بيروح وقت فتح الفيلم/المسلسل، بدل ما نخمّن ونجرّب
+  // عشوائي. بيبين دايمًا، حتى لو الفيديو أسود/عالق، وبنقدر نشوفه بلقطة شاشة.
+  const diagEl=document.getElementById('pl_diag');
+  if(diagEl) diagEl.textContent = PLAYER.diag||'';
 }
 function handlePlayerKey(e, K){
   if(isBackKey(e)){ closePlayer(); return; }
@@ -2780,6 +2787,7 @@ window.onPlayerState = function(state, errorMsg, posMs, durMs, diag){
     const changed = !!state && state!==PLAYER.state;
     if(state) { PLAYER.state=state; PLAYER.errorMsg=errorMsg; }
     PLAYER.posMs=posMs||0; PLAYER.durMs=durMs||0;
+    if(diag) PLAYER.diag=diag;
     if(changed){ renderPlayer(); showPlayerUi(); } else updatePlayerProgress();
   }
 };

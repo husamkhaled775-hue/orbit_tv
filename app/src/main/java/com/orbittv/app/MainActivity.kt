@@ -127,6 +127,15 @@ class MainActivity : Activity() {
     // المباشر هالمرحلة (مرحلة لاحقة منفصلة لو انصلحت هاي كويس).
     private val libVlc: LibVLC by lazy { LibVLC(this, arrayListOf("--no-sub-autodetect-file")) }
     private var vlcPlayer: VlcMediaPlayer? = null
+    // قياس حقيقي لوقت بداية تشغيل الأفلام/المسلسلات: طلب صريح من المستخدم
+    // بعد ما جرّبنا حلّين (تخفيف التخزين المؤقت، تلميح نوع الملف) وما قلّلوا
+    // التأخير المحسوس (~5 ثواني) — بدل ما نكمّل نخمّن ونجرّب عشوائي، نقيس
+    // فعليًا من لحظة استدعاء startPlaybackVlc لحد أول كادر حقيقي (حدث
+    // Playing)، ونعرضها كنص تشخيصي صغير دائم على شاشة التشغيل (راجع
+    // buildVlcDiagString وindex.html) حتى تقدر تبعتلي لقطة شاشة فيها الرقم
+    // الحقيقي، بدل ما نعتمد بس على إحساسك بالوقت.
+    private var vlcPlaybackStartedAtMs: Long = 0L
+    private var vlcLastStartupMs: Long = -1L
     private lateinit var vlcVideoLayout: VLCVideoLayout
     // ستارة سودة بسيطة فوق طبقة فيديو VLC — تظهر لحظة بدء أي تشغيل جديد
     // لتغطية آخر كادر من الفيلم السابق (راجع تعليق resetVlcEngine)، وتختفي
@@ -310,6 +319,10 @@ class MainActivity : Activity() {
         mp.setEventListener { event ->
             when (event.type) {
                 VlcMediaPlayer.Event.Playing -> {
+                    if (vlcPlaybackStartedAtMs > 0L) {
+                        vlcLastStartupMs = System.currentTimeMillis() - vlcPlaybackStartedAtMs
+                        vlcPlaybackStartedAtMs = 0L // ما نحسب أي Playing تاني (Resume بعد Pause) كأنه بداية جديدة
+                    }
                     startVlcPosTicker(); notifyVlcPlayerState("playing", null)
                     runOnUiThread { try { vlcCurtain.visibility = View.GONE } catch (ignored: Throwable) { } }
                 }
@@ -398,7 +411,8 @@ class MainActivity : Activity() {
         return try {
             val mp = vlcPlayer
             val vt = mp?.vlcVout?.areViewsAttached() ?: false
-            "engine=vlc attached=$vt playing=${mp?.isPlaying ?: false}"
+            val startupPart = if (vlcLastStartupMs >= 0) " startupMs=$vlcLastStartupMs" else ""
+            "engine=vlc attached=$vt playing=${mp?.isPlaying ?: false}$startupPart"
         } catch (e: Exception) { "vlc diag error: " + (e.message ?: "") }
     }
 
@@ -1030,6 +1044,8 @@ class MainActivity : Activity() {
                     // الحاوية لحاله متل الأصل.
                     mp.media = media
                     media.release()
+                    vlcPlaybackStartedAtMs = System.currentTimeMillis()
+                    vlcLastStartupMs = -1L
                     mp.play()
                     notifyVlcPlayerState("buffering", null)
                 } catch (e: Exception) {
