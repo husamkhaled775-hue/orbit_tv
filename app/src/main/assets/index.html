@@ -627,7 +627,22 @@ const homeRows = [
   {id:'trending', title:'Trending Now', items:TRENDING},
   {id:'popular', title:'Popular on ORBIT', items:POPULAR}
 ];
-const heroList = [TITLES[4],TITLES[5],TITLES[6]].map((t,i)=>mockItem(i+4,t));
+// علّة حقيقية خطيرة انصلحت هون: heroList (البانر الدوّار فوق الصفحة الرئيسية)
+// كانت ثابتة دايمًا على 3 أفلام وهمية (mockItem) من بيانات التطوير الأولية،
+// وما كانت تتحدث أبدًا حتى بعد نجاح تسجيل الدخول وتحميل الكتالوج الحقيقي —
+// بعكس صفوف "Latest Movies"/"Latest Series" تحتها يلي فعليًا بتتحدث ببيانات
+// حقيقية (راجع loadHomePreviewRows). يعني المستخدم كان يشوف بانر "Northbound"
+// بنص نصّه الحرفي "real data will come from the Xtream catalog once that
+// step is built" فوق صفحته الرئيسية حتى بعد نجاح كل شي فعليًا — يبدو تمامًا
+// متل عطل/تراجع للتطبيق. هلأ heroList تصير متغيّرة (let) وتتحدّث ببيانات
+// حقيقية أول ما الكتالوج يتحمّل (راجع updateHeroFromCatalog تحت).
+let heroList = [TITLES[4],TITLES[5],TITLES[6]].map((t,i)=>mockItem(i+4,t));
+function updateHeroFromCatalog(movieItems, seriesItems){
+  const real=[...(movieItems||[]).slice(0,4), ...(seriesItems||[]).slice(0,2)];
+  if(!real.length) return;
+  heroList=real;
+  if(zone==='nav') startHeroRotation();
+}
 
 /* ---------------- رسم الصفوف ---------------- */
 function renderRows(){
@@ -1620,6 +1635,7 @@ async function loadHomePreviewRows(creds, vodCats, seriesCats){
     if(movieItems.length) homeRows[1]={id:'trending', title:'Latest Movies', items:movieItems};
     if(seriesItems.length) homeRows[2]={id:'popular', title:'Latest Series', items:seriesItems};
     renderRows();
+    updateHeroFromCatalog(movieItems, seriesItems);
     if(zone==='row'){
       if(rowIdx>=homeRows.length) rowIdx=homeRows.length-1;
       if(rowIdx<0) rowIdx=0;
