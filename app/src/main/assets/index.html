@@ -1221,6 +1221,15 @@ window.onUpdateDownloadProgress = function(pct){
   if(el && pct<100) el.textContent = 'Downloading… '+pct+'%';
   else if(el && pct>=100) el.textContent = 'Download complete — opening the install screen…';
 };
+// بعض الروابط ما بترجع حجم الملف (Content-Length) مسبقًا، فما فيه نسبة
+// مئوية نحسبها. بهالحالة MainActivity بيرجع هون كل ربع ثانية تقريبًا مع
+// عدد الميغابايت المنزّلة لحد هلأ، عشان الشاشة توري إنه التنزيل شغال
+// فعليًا وما علق على 0%.
+window.onUpdateDownloadProgressBytes = function(mbText){
+  if(SET.cat==='network'){ renderSetContent(); focusSetContent(); }
+  const el=$('update_result');
+  if(el) el.textContent = 'Downloading… '+mbText;
+};
 async function runSpeedTest(){
   const el=$('st_result'); if(!el) return;
   el.textContent='Testing…';

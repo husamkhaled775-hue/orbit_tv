@@ -818,16 +818,36 @@ class MainActivity : Activity() {
                             val buffer = ByteArray(8192)
                             var downloaded = 0L
                             var lastPct = -1
+                            // بلاغ حقيقي من المستخدم: ضل عالق على "0%" من غير
+                            // أي تقدّم. السبب: لو السيرفر ما رجّع Content-Length
+                            // صريح (شائع لما GitHub يحوّل رابط التنزيل لرابط CDN
+                            // موقّع)، كان total<=0 وبالتالي ما كنا نرسل أي
+                            // تحديث تقدّم إطلاقًا — حتى لو التنزيل عم يصير فعليًا
+                            // بالخلفية. هلأ منرسل تحديث كل ربع ثانية دائمًا: نسبة
+                            // مئوية لو الحجم الكلي معروف، وإلا عدد الميغابايت
+                            // المنزّلة لحد هلأ، عشان الشاشة توري تقدّم حقيقي
+                            // بكل الحالات.
+                            var lastReportAt = 0L
                             while (true) {
                                 val read = input.read(buffer)
                                 if (read == -1) break
                                 output.write(buffer, 0, read)
                                 downloaded += read
-                                if (total > 0) {
-                                    val pct = ((downloaded * 100) / total).toInt()
-                                    if (pct != lastPct) {
-                                        lastPct = pct
-                                        runOnUiThread { runJs("window.onUpdateDownloadProgress && window.onUpdateDownloadProgress($pct)") }
+                                val now = System.currentTimeMillis()
+                                if (now - lastReportAt >= 250) {
+                                    lastReportAt = now
+                                    if (total > 0) {
+                                        val pct = ((downloaded * 100) / total).toInt()
+                                        if (pct != lastPct) {
+                                            lastPct = pct
+                                            runOnUiThread { runJs("window.onUpdateDownloadProgress && window.onUpdateDownloadProgress($pct)") }
+                                        }
+                                    } else {
+                                        val mbText = String.format("%.1f", downloaded / 1048576.0) + " MB"
+                                        runOnUiThread {
+                                            runJs("window.onUpdateDownloadProgressBytes && window.onUpdateDownloadProgressBytes(" +
+                                                org.json.JSONObject.quote(mbText) + ")")
+                                        }
                                     }
                                 }
                             }
