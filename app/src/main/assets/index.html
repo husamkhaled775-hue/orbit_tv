@@ -1378,7 +1378,16 @@ const AccountInfo = {
 };
 
 const Xtream = {
-  apiBase(creds){ return creds.server.replace(/\/+$/,''); },
+  // ملاحظة حقيقية: كتابة Host بريموت فقط (بالذات "://" اللي موجودة بصفحة
+  // الرموز وبتحتاج تبديل صفحة اللوحة) سهل جدًا ينغلط فيها (مثلاً ينسى
+  // المستخدم "http://" تمامًا ويكتب بس اسم الدومين). هون منتسامح مع هاد
+  // الغلط الشائع تحديدًا: لو ما في "http://" ولا "https://" بالأول، نضيفها
+  // تلقائيًا، بدل ما يفشل الاتصال بصمت بسبب مشكلة شكلية بالرابط.
+  apiBase(creds){
+    let s=(creds.server||'').trim().replace(/\/+$/,'');
+    if(s && !/^https?:\/\//i.test(s)) s='http://'+s;
+    return s;
+  },
   apiUrl(creds, params){
     const q=new URLSearchParams(Object.assign({username:creds.username, password:creds.password}, params||{}));
     return this.apiBase(creds)+'/player_api.php?'+q.toString();
@@ -1401,7 +1410,15 @@ const Xtream = {
   },
   async call(creds, params){
     const r=await this.rawFetch(this.apiUrl(creds, params));
-    if(!r.ok) throw new Error('HTTP '+r.status);
+    if(!r.ok){
+      // البروكسي الداخلي (MainActivity.kt) بيرجع سبب الفشل الحقيقي (مثلاً
+      // "Unable to resolve host" لدومين غلط، أو مهلة اتصال) بجسم الرد نفسه
+      // — قبل هيك كنا نرمي بس رقم الحالة (HTTP 502) ونطنش الرسالة المفيدة
+      // هاي، فكان لازم نرجع ناخذ لقطة شاشة لنعرف السبب. هلأ منقراها ونعرضها
+      // مباشرة بشاشة تسجيل الدخول.
+      let detail=''; try{ detail=(await r.text()||'').trim(); }catch(e){}
+      throw new Error('HTTP '+r.status+(detail?(' — '+detail):''));
+    }
     return r.json();
   },
   auth(creds){ return this.call(creds, {}); },
