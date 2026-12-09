@@ -1557,6 +1557,13 @@ window.onEpgImportDone = function(total, error){
 
 const SPORT_KEYWORDS = /sport|رياض/i;
 function isSportCategory(cat){ return SPORT_KEYWORDS.test(cat && cat.category_name || ''); }
+// معرّفات كل تصنيفات اللايف "غير الرياضية" — تُستخدم بدل تمرير categoryIds
+// فاضي ("الكل") جوا قسم Live TV العادي، حتى قنوات الرياضة (يلي إلها قسم
+// Sport خاص فيها) ما ترجع تظهر ضمن "الكل" بـLive TV (طلب صريح من المستخدم)
+function liveNonSportCatIds(){
+  return (catalogTypeCats('live')||[]).filter(c=>!isSportCategory(c))
+    .map(c=>String(c.category_id||'')).filter(Boolean);
+}
 
 const CatalogStore = {
   KEY:'xtream_catalog_v1',
@@ -1958,8 +1965,15 @@ function catalogTypeCats(type){
 // "الكل" + كل تصنيف حقيقي من السيرفر، كل وحدة مع عدد عناصرها الفعلي (استعلام
 // SQLite مفهرس سريع — حتى لو عشرات التصنيفات، أسرع بكثير من مجرد لمس الواجهة)
 function buildBrowseCatList(){
-  const raw=catalogTypeCats(BROWSE.type).filter(c=>!BROWSE.catFilter || BROWSE.catFilter.has(String(c.category_id||'')));
-  const allIds = BROWSE.catFilter ? Array.from(BROWSE.catFilter).join(',') : '';
+  // طلب صريح من المستخدم: قنوات الرياضة إلها قائمة خاصة فيها (قسم Sport —
+  // راجع catFilter فوق)، فما نكررهم كمان جوا قائمة تصنيفات Live TV العادية.
+  // لما نكون فعليًا جوا قسم Sport (BROWSE.catFilter موجود) ما منصفّي شي —
+  // هاد القسم أصلًا مقصور على تصنيفات الرياضة بس.
+  const hideSport = BROWSE.type==='live' && !BROWSE.catFilter;
+  const raw=catalogTypeCats(BROWSE.type)
+    .filter(c=>!BROWSE.catFilter || BROWSE.catFilter.has(String(c.category_id||'')))
+    .filter(c=>!hideSport || !isSportCategory(c));
+  const allIds = BROWSE.catFilter ? Array.from(BROWSE.catFilter).join(',') : (hideSport ? liveNonSportCatIds().join(',') : '');
   const list=[{id:'', name:'All', count:nativeCatalogCount(BROWSE.type, allIds)}];
   raw.forEach(c=>{
     const id=String(c.category_id||'');
@@ -1980,7 +1994,12 @@ function openBrowse(type, categoryIds, title, catFilterIds){
   const useCats = !categoryIds || hasFilter;
   BROWSE.type=type; BROWSE.title=title; BROWSE.search='';
   BROWSE.catFilter = hasFilter ? new Set(catFilterIds.map(String)) : null;
-  BROWSE.categoryIds = hasFilter ? catFilterIds.join(',') : (useCats ? '' : (categoryIds||''));
+  // فتح Live TV بدون فلترة جاهزة = "الكل" بشكل افتراضي، ولازم يستثني تصنيفات
+  // الرياضة من هون (إلها قسم Sport خاص فيها — نفس منطق buildBrowseCatList/
+  // applyBrowseCat، راجعهم)
+  const hideSportDefault = useCats && !hasFilter && type==='live';
+  BROWSE.categoryIds = hasFilter ? catFilterIds.join(',')
+    : (useCats ? (hideSportDefault ? liveNonSportCatIds().join(',') : '') : (categoryIds||''));
   BROWSE.items=[]; BROWSE.offset=0; BROWSE.total=0; BROWSE.idx=0;
   BROWSE.showCats=useCats; BROWSE.catIdx=0;
   BROWSE.catList = useCats ? buildBrowseCatList() : [];
@@ -2036,8 +2055,11 @@ function renderBrowseCatsList(){
 function applyBrowseCat(){
   const c=BROWSE.catList[BROWSE.catIdx]; if(!c) return;
   // اختيار "All" جوا قسم مُصفّى (Sport) لازم يضل مقصور على تصنيفات الفلترة،
-  // مش يرجع يفتح كل اللايف (categoryIds فاضي)
-  BROWSE.categoryIds = c.id || (BROWSE.catFilter ? Array.from(BROWSE.catFilter).join(',') : '');
+  // مش يرجع يفتح كل اللايف (categoryIds فاضي). واختيار "All" جوا Live TV
+  // العادي لازم يستثني تصنيفات الرياضة (إلها قسم Sport خاص فيها — نفس منطق
+  // buildBrowseCatList فوق، راجعه)
+  const hideSport = BROWSE.type==='live' && !BROWSE.catFilter;
+  BROWSE.categoryIds = c.id || (BROWSE.catFilter ? Array.from(BROWSE.catFilter).join(',') : (hideSport ? liveNonSportCatIds().join(',') : ''));
   BROWSE.search=''; BROWSE.idx=0;
   const si=$('browse_search_input'); if(si) si.value='';
   BROWSE.total=nativeCatalogCount(BROWSE.type, BROWSE.categoryIds);
