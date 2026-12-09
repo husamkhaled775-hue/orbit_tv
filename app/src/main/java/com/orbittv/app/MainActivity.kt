@@ -618,11 +618,20 @@ class MainActivity : Activity() {
         fun openExternalPlayer(url: String, playerKey: String) {
             runOnUiThread {
                 try {
-                    val pkg = when (playerKey) {
+                    val probe = Intent(Intent.ACTION_VIEW)
+                    probe.setDataAndType(Uri.parse(url), "video/*")
+                    val explicitPkg = when (playerKey) {
                         "vlc" -> "org.videolan.vlc"
                         "mx" -> "com.mxtech.videoplayer.ad" // نسخة MX Player المجانية (الأشيع)
                         else -> null
                     }
+                    // "auto" (أو تطبيق محدد غير مثبّت): لازم نحدّد حزمة (package)
+                    // وحيدة بأنفسنا ونمررها بالـIntent، مش نسيبها فاضية — طلب
+                    // صريح من المستخدم بعد ما شاف نافذة "Open with..." (اختيار
+                    // أندرويد التلقائي) تطلع كل مرة لما في أكثر من تطبيق فيديو
+                    // مثبّت على جهازه، وقال حرفيًا "لا اريد ذلك اطلاقا". حل
+                    // resolveAutoPlayerPackage تحت.
+                    val pkg = explicitPkg ?: resolveAutoPlayerPackage(probe)
                     val intent = Intent(Intent.ACTION_VIEW)
                     intent.setDataAndType(Uri.parse(url), "video/*")
                     intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -631,19 +640,21 @@ class MainActivity : Activity() {
                         startActivity(intent)
                     } catch (notFound: Exception) {
                         if (pkg != null) {
-                            // التطبيق المطلوب (VLC/MX) مش مثبّت — نجرّب أي مشغّل فيديو
-                            // تاني مثبّت على الجهاز بدل ما نفشل بصمت بالكامل
+                            // التطبيق المحدّد (صريح أو محفوظ سابقًا من auto) انحذف أو
+                            // تعطّل — ننسى أي اختيار محفوظ ونجرّب أي مشغّل فيديو تاني
+                            // مثبّت بدل ما نفشل بصمت بالكامل
+                            plain.edit().remove(AUTO_PLAYER_PKG_KEY).apply()
                             val fallback = Intent(Intent.ACTION_VIEW)
                             fallback.setDataAndType(Uri.parse(url), "video/*")
                             fallback.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                             try {
                                 startActivity(fallback)
                                 runJs("toast(" + org.json.JSONObject.quote(
-                                    (if (playerKey == "vlc") "VLC" else "MX Player") + " is not installed — opened with another available player"
+                                    (if (playerKey == "vlc") "VLC" else if (playerKey == "mx") "MX Player" else "the selected player") + " is not installed — opened with another available player"
                                 ) + ")")
                             } catch (e2: Exception) {
                                 runJs("toast(" + org.json.JSONObject.quote(
-                                    (if (playerKey == "vlc") "VLC" else "MX Player") + " is not installed on this device"
+                                    (if (playerKey == "vlc") "VLC" else if (playerKey == "mx") "MX Player" else "the selected player") + " is not installed on this device"
                                 ) + ")")
                             }
                         } else {
@@ -654,6 +665,30 @@ class MainActivity : Activity() {
                     runJs("toast(" + org.json.JSONObject.quote("Could not open external player: " + (e.message ?: "")) + ")")
                 }
             }
+        }
+
+        // يلقّط حزمة تطبيق فيديو وحيدة لتشغيل "auto" (أي مشغّل مثبّت) بدل ما
+        // يسيب الـpackage فاضي — تاركها فاضية كانت تخلي أندرويد يعرض نافذة
+        // اختيار ("Open with...") كل مرة إذا في أكثر من تطبيق فيديو مثبّت،
+        // وهاد بالضبط يلي رفضه المستخدم. منفضّل تطبيق معروف ومجرّب (VLC أو
+        // MX) لو موجود، وإلا أول تطبيق فيديو حقيقي موجود عالجهاز، ومنحفظ
+        // الاختيار (plain SharedPreferences) عشان يضل نفس التطبيق ثابت بين
+        // مرة وتانية، مش يتغيّر عشوائيًا كل مرة.
+        private val AUTO_PLAYER_PKG_KEY = "auto_player_pkg"
+        private fun resolveAutoPlayerPackage(probe: Intent): String? {
+            return try {
+                val candidates = packageManager.queryIntentActivities(probe, 0)
+                    .mapNotNull { it.activityInfo?.packageName }.distinct()
+                if (candidates.isEmpty()) return null
+                val saved = plain.getString(AUTO_PLAYER_PKG_KEY, null)
+                if (saved != null && candidates.contains(saved)) return saved
+                val preferred = listOf(
+                    "org.videolan.vlc", "com.mxtech.videoplayer.ad", "com.mxtech.videoplayer.pro"
+                )
+                val chosen = preferred.firstOrNull { candidates.contains(it) } ?: candidates.first()
+                plain.edit().putString(AUTO_PLAYER_PKG_KEY, chosen).apply()
+                chosen
+            } catch (e: Exception) { null }
         }
     }
 
