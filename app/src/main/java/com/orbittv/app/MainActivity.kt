@@ -136,6 +136,15 @@ class MainActivity : Activity() {
     // الحقيقي، بدل ما نعتمد بس على إحساسك بالوقت.
     private var vlcPlaybackStartedAtMs: Long = 0L
     private var vlcLastStartupMs: Long = -1L
+    // قياس 1: startupMs (فوق) = من play() لحد أول كادر حقيقي (Playing).
+    // بلاغ حقيقي: 6139ms كاملة. عشان نعرف وين بالضبط رايح هاد الوقت —
+    // بالاتصال بالسيرفر نفسه (أول استجابة) ولا بتجميع البيانات بعد الاتصال —
+    // نقيس كمان أول حدث Buffering يوصل (أول إشارة إنه libVLC اتصل وبلّش
+    // يستقبل بيانات فعلية)، ونفصل الوقت لجزءين: connectMs (لحد أول Buffering)
+    // وbufferMs (من هناك لحد Playing).
+    private var vlcFirstBufferingAtMs: Long = 0L
+    private var vlcLastConnectMs: Long = -1L
+    private var vlcLastBufferMs: Long = -1L
     private lateinit var vlcVideoLayout: VLCVideoLayout
     // ستارة سودة بسيطة فوق طبقة فيديو VLC — تظهر لحظة بدء أي تشغيل جديد
     // لتغطية آخر كادر من الفيلم السابق (راجع تعليق resetVlcEngine)، وتختفي
@@ -320,14 +329,25 @@ class MainActivity : Activity() {
             when (event.type) {
                 VlcMediaPlayer.Event.Playing -> {
                     if (vlcPlaybackStartedAtMs > 0L) {
-                        vlcLastStartupMs = System.currentTimeMillis() - vlcPlaybackStartedAtMs
+                        val now = System.currentTimeMillis()
+                        vlcLastStartupMs = now - vlcPlaybackStartedAtMs
+                        if (vlcFirstBufferingAtMs > 0L) {
+                            vlcLastConnectMs = vlcFirstBufferingAtMs - vlcPlaybackStartedAtMs
+                            vlcLastBufferMs = now - vlcFirstBufferingAtMs
+                        }
                         vlcPlaybackStartedAtMs = 0L // ما نحسب أي Playing تاني (Resume بعد Pause) كأنه بداية جديدة
+                        vlcFirstBufferingAtMs = 0L
                     }
                     startVlcPosTicker(); notifyVlcPlayerState("playing", null)
                     runOnUiThread { try { vlcCurtain.visibility = View.GONE } catch (ignored: Throwable) { } }
                 }
                 VlcMediaPlayer.Event.Paused -> { stopVlcPosTicker(); notifyVlcPlayerState("paused", null) }
-                VlcMediaPlayer.Event.Buffering -> notifyVlcPlayerState("buffering", null)
+                VlcMediaPlayer.Event.Buffering -> {
+                    if (vlcFirstBufferingAtMs == 0L && vlcPlaybackStartedAtMs > 0L) {
+                        vlcFirstBufferingAtMs = System.currentTimeMillis()
+                    }
+                    notifyVlcPlayerState("buffering", null)
+                }
                 VlcMediaPlayer.Event.Stopped -> { stopVlcPosTicker(); notifyVlcPlayerState("idle", null) }
                 VlcMediaPlayer.Event.EndReached -> { stopVlcPosTicker(); notifyVlcPlayerState("ended", null) }
                 VlcMediaPlayer.Event.EncounteredError -> {
@@ -412,7 +432,8 @@ class MainActivity : Activity() {
             val mp = vlcPlayer
             val vt = mp?.vlcVout?.areViewsAttached() ?: false
             val startupPart = if (vlcLastStartupMs >= 0) " startupMs=$vlcLastStartupMs" else ""
-            "engine=vlc attached=$vt playing=${mp?.isPlaying ?: false}$startupPart"
+            val splitPart = if (vlcLastConnectMs >= 0 && vlcLastBufferMs >= 0) " connectMs=$vlcLastConnectMs bufferMs=$vlcLastBufferMs" else ""
+            "engine=vlc attached=$vt playing=${mp?.isPlaying ?: false}$startupPart$splitPart"
         } catch (e: Exception) { "vlc diag error: " + (e.message ?: "") }
     }
 
@@ -1046,6 +1067,9 @@ class MainActivity : Activity() {
                     media.release()
                     vlcPlaybackStartedAtMs = System.currentTimeMillis()
                     vlcLastStartupMs = -1L
+                    vlcFirstBufferingAtMs = 0L
+                    vlcLastConnectMs = -1L
+                    vlcLastBufferMs = -1L
                     mp.play()
                     notifyVlcPlayerState("buffering", null)
                 } catch (e: Exception) {
