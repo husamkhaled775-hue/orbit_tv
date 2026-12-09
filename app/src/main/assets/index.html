@@ -2568,7 +2568,11 @@ function openPlayer(item){
   const creds=CredsStore.load();
   const url=buildStreamUrl(creds, item.xtream);
   if(!url){ toast('Log in first'); return; }
-  if(tryLaunchExternalPlayer(url)) return;
+  // الأفلام/المسلسلات (VOD) ما عاد بتمر على تسليم تطبيق خارجي: عندها الآن
+  // محرك VLC مدمج جوا نفس التطبيق (startPlaybackVlc بـMainActivity.kt) —
+  // طلب صريح من المستخدم بعد ما شاف مرجع Plex يدمج VLC كمكتبة. البث المباشر
+  // (openLiveOverlay تحت) يضل بالضبط متل ما كان (tryLaunchExternalPlayer +
+  // Native.startPlayback العادي) — ما لمسناه هاي المرحلة.
   PLAYER.item=item; PLAYER.fromScreen=screen; PLAYER.state='buffering';
   PLAYER.errorMsg=null; PLAYER.posMs=0; PLAYER.durMs=0; PLAYER.diag=null;
   enterFullscreenPlayback();
@@ -2579,8 +2583,8 @@ function openPlayer(item){
   renderPlayer();
   showPlayerUi();
   try{
-    if(window.Native && window.Native.startPlayback){
-      window.Native.startPlayback(url);
+    if(window.Native && window.Native.startPlaybackVlc){
+      window.Native.startPlaybackVlc(url);
       // استكمال تشغيل حقيقي: لو فيه موضع محفوظ لهاد العنصر بالضبط (راجع
       // closePlayer تحت)، منطلب من المشغّل يقفز له فورًا — هاد يلي بيخلي
       // صف "Continue Watching" يرجع فعليًا يكمل من نفس المكان، مش بس يفتح
@@ -2612,7 +2616,7 @@ function saveWatchProgress(){
 function closePlayer(){
   clearBufferTimeout(PLAYER);
   if(PLAYER.uiHideTimer){ clearTimeout(PLAYER.uiHideTimer); PLAYER.uiHideTimer=null; }
-  try{ if(window.Native && window.Native.stopPlayback) window.Native.stopPlayback(); }catch(e){}
+  try{ if(window.Native && window.Native.stopPlaybackVlc) window.Native.stopPlaybackVlc(); }catch(e){}
   saveWatchProgress();
   $('player').classList.add('off');
   exitFullscreenPlayback();

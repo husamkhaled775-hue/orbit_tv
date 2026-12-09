@@ -32,6 +32,10 @@ import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.ui.PlayerView
 import android.os.Handler
 import android.os.Looper
+import org.videolan.libvlc.LibVLC
+import org.videolan.libvlc.Media as VlcMedia
+import org.videolan.libvlc.MediaPlayer as VlcMediaPlayer
+import org.videolan.libvlc.util.VLCVideoLayout
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import java.io.ByteArrayInputStream
@@ -103,6 +107,24 @@ class MainActivity : Activity() {
     private var exo: ExoPlayer? = null
     private lateinit var playerView: PlayerView
     private var playerRequestGen = 0
+
+    // ---------------- محرك تشغيل ثاني مدمج: VLC (الأفلام/المسلسلات فقط —
+    // المرحلة الأولى) ----------------
+    // طلب صريح من المستخدم بعد ما شاف تطبيق مرجعي (Plex) بيدمج VLC جوا نفس
+    // التطبيق (مكتبة، مش تطبيق خارجي منفصل عبر Intent زي يلي بنيناه قبل
+    // بـopenExternalPlayer فوق). libVLC بتفك تشفير كل أنواع الصوت (AC3/EAC3
+    // وغيرها) داخليًا عبر FFmpeg مدمج، وهاد بالضبط سبب مشكلة "صوت ناقص ببعض
+    // الأفلام" يلي كانت موجودة بـExoPlayer على بعض الأجهزة — فرق حقيقي عن
+    // تشغيل خارجي: البقاء جوا نفس التطبيق (شاشتنا، شريط التقدّم، استكمال
+    // المشاهدة...) بدل فتح تطبيق تاني كليًا.
+    // نطاق هاي المرحلة: الأفلام/المسلسلات بس (مصدر شكوى الصوت الأساسي) —
+    // البث المباشر يضل بالضبط متل ما هو (ExoPlayer أو المشغّل الخارجي حسب
+    // إعداد Settings الموجود أصلًا)، حتى ما نلمس شاشة EPG/overlay البث
+    // المباشر هالمرحلة (مرحلة لاحقة منفصلة لو انصلحت هاي كويس).
+    private val libVlc: LibVLC by lazy { LibVLC(this, arrayListOf("--no-sub-autodetect-file")) }
+    private var vlcPlayer: VlcMediaPlayer? = null
+    private lateinit var vlcVideoLayout: VLCVideoLayout
+    private var vlcPosTickRunnable: Runnable? = null
 
     // نحدّث JS كل ثانية وقت التشغيل الفعلي فقط (مش بس عند كل حدث state من
     // ExoPlayer) — من دونها شريط الوقت/التقدّم يضل "مجمّد" على آخر رقم وصل
@@ -237,6 +259,68 @@ class MainActivity : Activity() {
         } catch (e: Exception) { "diag error: " + (e.message ?: "") }
     }
 
+    // ---------------- محرك VLC المدمج (أفلام/مسلسلات) ----------------
+    private fun ensureVlcPlayer(): VlcMediaPlayer {
+        vlcPlayer?.let { return it }
+        val mp = VlcMediaPlayer(libVlc)
+        mp.attachViews(vlcVideoLayout, null, false, false)
+        mp.setEventListener { event ->
+            when (event.type) {
+                VlcMediaPlayer.Event.Playing -> { startVlcPosTicker(); notifyVlcPlayerState("playing", null) }
+                VlcMediaPlayer.Event.Paused -> { stopVlcPosTicker(); notifyVlcPlayerState("paused", null) }
+                VlcMediaPlayer.Event.Buffering -> notifyVlcPlayerState("buffering", null)
+                VlcMediaPlayer.Event.Stopped -> { stopVlcPosTicker(); notifyVlcPlayerState("idle", null) }
+                VlcMediaPlayer.Event.EndReached -> { stopVlcPosTicker(); notifyVlcPlayerState("ended", null) }
+                VlcMediaPlayer.Event.EncounteredError -> { stopVlcPosTicker(); notifyVlcPlayerState("error", "VLC playback error") }
+                else -> {}
+            }
+        }
+        vlcPlayer = mp
+        return mp
+    }
+
+    private fun startVlcPosTicker() {
+        stopVlcPosTicker()
+        val r = object : Runnable {
+            override fun run() {
+                notifyVlcPlayerState("playing", null)
+                posTickHandler.postDelayed(this, 1000)
+            }
+        }
+        vlcPosTickRunnable = r
+        posTickHandler.postDelayed(r, 1000)
+    }
+    private fun stopVlcPosTicker() {
+        vlcPosTickRunnable?.let { posTickHandler.removeCallbacks(it) }
+        vlcPosTickRunnable = null
+    }
+
+    private fun buildVlcDiagString(): String {
+        return try {
+            val mp = vlcPlayer
+            val vt = mp?.vlcVout?.areViewsAttached() ?: false
+            "engine=vlc attached=$vt playing=${mp?.isPlaying ?: false}"
+        } catch (e: Exception) { "vlc diag error: " + (e.message ?: "") }
+    }
+
+    private fun notifyVlcPlayerState(state: String?, errorMsg: String?) {
+        runOnUiThread {
+            try {
+                val stateJs = if (state == null) "null" else org.json.JSONObject.quote(state)
+                val errJs = if (errorMsg == null) "null" else org.json.JSONObject.quote(errorMsg)
+                val mp = vlcPlayer
+                val posMs = mp?.time ?: 0L
+                val durMs = mp?.length?.takeIf { it > 0 } ?: 0L
+                val diag = buildVlcDiagString()
+                web.evaluateJavascript(
+                    "(function(){ if(window.onPlayerState) window.onPlayerState(" +
+                        stateJs + "," + errJs + "," + posMs + "," + durMs + "," + org.json.JSONObject.quote(diag) + "); })();",
+                    null
+                )
+            } catch (ignored: Throwable) { }
+        }
+    }
+
     // state=null معناها "حدّث التشخيص بس، بدون تغيير حالة التشغيل المعروضة
     // بالواجهة" (مستخدم من onVideoSizeChanged اللي ممكن يتصل بأي وقت بدون
     // تغيّر حقيقي بـstate التشغيل نفسه)
@@ -314,8 +398,17 @@ class MainActivity : Activity() {
         // برمجي إضافي بس للتوضيح/الاتساق مع نفس القيمة).
         playerView.setKeepContentOnPlayerReset(false)
 
+        // طبقة عرض محرك VLC المدمج (أفلام/مسلسلات فقط — المرحلة الأولى).
+        // نفس ترتيب الطبقات تمامًا متل playerView: تحت web (HTML) اللي
+        // بيضل شفاف فوقها وقت التشغيل. العرض الفعلي (ExoPlayer أو VLC) يتقرر
+        // وقت التشغيل حسب أي محرك طلبناه من JS (startPlayback العادي يستخدم
+        // playerView/ExoPlayer للبث المباشر، startPlaybackVlc يستخدم هاي
+        // الطبقة للأفلام/المسلسلات)، فما في تعارض ظهور بين الاثنين.
+        vlcVideoLayout = VLCVideoLayout(this)
+
         val root = FrameLayout(this)
         root.addView(playerView, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT, Gravity.CENTER))
+        root.addView(vlcVideoLayout, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT, Gravity.CENTER))
         root.addView(web, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         setContentView(root)
         hideBars()
@@ -583,19 +676,24 @@ class MainActivity : Activity() {
                 }
             }
         }
+        // ملاحظة مهمة (المرحلة الأولى من دمج VLC): pausePlayback/resumePlayback/
+        // seekPlayback/seekByPlayback هاي الأربعة تتصل فقط من مسارات جافاسكربت
+        // خاصة بالأفلام/المسلسلات (screen==='player')، البث المباشر ما إله
+        // Pause/Seek حقيقي أصلًا (راجع index.html). فتحويلها لمحرك VLC هون آمن
+        // 100% ولا يحتاج أي تعديل جافاسكربت — تبقى بنفس الاسم القديم.
         @JavascriptInterface
-        fun pausePlayback() { runOnUiThread { try { exo?.playWhenReady = false } catch (ignored: Throwable) { } } }
+        fun pausePlayback() { runOnUiThread { try { vlcPlayer?.pause() } catch (ignored: Throwable) { } } }
         @JavascriptInterface
-        fun resumePlayback() { runOnUiThread { try { exo?.playWhenReady = true } catch (ignored: Throwable) { } } }
+        fun resumePlayback() { runOnUiThread { try { vlcPlayer?.play() } catch (ignored: Throwable) { } } }
         @JavascriptInterface
-        fun seekPlayback(positionMs: Long) { runOnUiThread { try { exo?.seekTo(positionMs) } catch (ignored: Throwable) { } } }
+        fun seekPlayback(positionMs: Long) { runOnUiThread { try { vlcPlayer?.time = positionMs } catch (ignored: Throwable) { } } }
         @JavascriptInterface
         fun seekByPlayback(deltaMs: Long) {
             runOnUiThread {
                 try {
-                    val p = exo ?: return@runOnUiThread
-                    val target = (p.currentPosition + deltaMs).coerceAtLeast(0L)
-                    p.seekTo(target)
+                    val mp = vlcPlayer ?: return@runOnUiThread
+                    val target = (mp.time + deltaMs).coerceAtLeast(0L)
+                    mp.time = target
                 } catch (ignored: Throwable) { }
             }
         }
@@ -605,6 +703,38 @@ class MainActivity : Activity() {
                 playerRequestGen++
                 stopPosTicker()
                 try { exo?.stop(); exo?.clearMediaItems() } catch (ignored: Throwable) { }
+            }
+        }
+
+        // ---------------- مشغّل VLC المدمج (أفلام/مسلسلات — المرحلة الأولى)
+        // ----------------
+        // اسم جديد (startPlaybackVlc/stopPlaybackVlc) بدل التعديل على
+        // startPlayback/stopPlayback الأصليين لأنهم مشتركين مع البث المباشر
+        // (openLiveOverlay بـindex.html يستخدمهم كمان) — ما بدنا نلمس البث
+        // المباشر إطلاقًا بهاي المرحلة.
+        @JavascriptInterface
+        fun startPlaybackVlc(url: String) {
+            runOnUiThread {
+                try {
+                    stopVlcPosTicker()
+                    val mp = ensureVlcPlayer()
+                    mp.stop()
+                    val media = VlcMedia(libVlc, Uri.parse(url))
+                    media.setHWDecoderEnabled(true, false)
+                    mp.media = media
+                    media.release()
+                    mp.play()
+                    notifyVlcPlayerState("buffering", null)
+                } catch (e: Exception) {
+                    notifyVlcPlayerState("error", e.message ?: "Could not start VLC playback")
+                }
+            }
+        }
+        @JavascriptInterface
+        fun stopPlaybackVlc() {
+            runOnUiThread {
+                stopVlcPosTicker()
+                try { vlcPlayer?.stop() } catch (ignored: Throwable) { }
             }
         }
 
@@ -791,12 +921,19 @@ class MainActivity : Activity() {
     override fun onPause() {
         super.onPause()
         try { exo?.playWhenReady = false } catch (ignored: Throwable) { }
+        try { vlcPlayer?.pause() } catch (ignored: Throwable) { }
     }
 
     override fun onDestroy() {
         stopPosTicker()
         try { exo?.release() } catch (ignored: Throwable) { }
         exo = null
+        stopVlcPosTicker()
+        try { vlcPlayer?.stop() } catch (ignored: Throwable) { }
+        try { vlcPlayer?.detachViews() } catch (ignored: Throwable) { }
+        try { vlcPlayer?.release() } catch (ignored: Throwable) { }
+        vlcPlayer = null
+        try { libVlc.release() } catch (ignored: Throwable) { }
         super.onDestroy()
     }
 }

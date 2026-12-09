@@ -48,6 +48,12 @@ dependencies {
     implementation(libs.androidx.media3.exoplayer)
     implementation(libs.androidx.media3.exoplayer.hls)
     implementation(libs.androidx.media3.ui)
+    // محرك تشغيل ثاني مدمج (VLC الرسمية) — طلب صريح من المستخدم بعد ما شاف
+    // تطبيق مرجعي (Plex) بيدمج VLC/MPV جوا نفس التطبيق بدل الاعتماد على
+    // تطبيق خارجي منفصل. libvlc-all تدعم كل أنواع الصوت/الفيديو (AC3/EAC3
+    // وغيرها) عبر FFmpeg داخلي، وهاد بالضبط سبب مشكلة الصوت الناقص بـExoPlayer
+    // على بعض الأجهزة. راجع MainActivity.kt (ensureVlcPlayer) للتنفيذ الفعلي.
+    implementation("org.videolan.android:libvlc-all:3.7.6")
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(libs.androidx.junit)
