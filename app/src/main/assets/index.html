@@ -1528,16 +1528,25 @@ async function loadCatalog(creds){
    نفس نمط "تظليل بصري أثناء التصفح + دخول وضع تحرير صريح فقط بزر OK" المُثبت
    من إصلاح علّة "الريموت ميت" بمشروع سابق: أبدًا ما ننادي .focus() حقيقي على
    حقل إلا من ضغطة OK مباشرة، لا من مجرّد تنقّل بالريموت. */
-const LOGIN = { idx:0, editing:false, busy:false, kb:{field:null, r:0, c:0, shift:false} };
-// صفوف لوحة المفاتيح الافتراضية (ragged — طول متفاوت لكل صف)؛ ⇧=Shift،
-// ⌫=Backspace، SPACE=مسافة، DONE=إغلاق اللوحة والعودة لقائمة الحقول
-const LOGIN_KB_ROWS = [
+const LOGIN = { idx:0, editing:false, busy:false, kb:{field:null, page:'letters', r:0, c:0, shift:false} };
+// صفحتان للوحة المفاتيح الافتراضية (ragged — طول متفاوت لكل صف): حروف+أرقام
+// أساسية، وصفحة رموز كاملة (كل اشي يلزم بكتابة سيرفر/يوزر/باسورد: -_&*#!+=
+// الخ) يتنقّل بينهم بمفتاح #+= / ABC. ⇧=Shift، ⌫=Backspace، SPACE=مسافة،
+// DONE=إغلاق اللوحة والعودة لقائمة الحقول
+const LOGIN_KB_LETTERS = [
   ['1','2','3','4','5','6','7','8','9','0'],
   ['q','w','e','r','t','y','u','i','o','p'],
   ['a','s','d','f','g','h','j','k','l','@'],
   ['⇧','z','x','c','v','b','n','m','.','⌫'],
-  [':','/','-','_','SPACE','DONE']
+  ['#+=',':','/','-','_','SPACE','DONE']
 ];
+const LOGIN_KB_SYMBOLS = [
+  ['!','@','#','$','%','^','&','*','(',')'],
+  ['-','_','=','+','[',']','{','}','\\','|'],
+  [';',':','\'','"',',','.','/','?','~','`'],
+  ['<','>','ABC','⌫','SPACE','DONE']
+];
+function currentKbRows(){ return LOGIN.kb.page==='symbols' ? LOGIN_KB_SYMBOLS : LOGIN_KB_LETTERS; }
 function loginControls(){ return [$('lf_server'), $('lf_user'), $('lf_pass'), $('lf_submit')]; }
 function loginFocusApply(){
   clearFoc();
@@ -1559,7 +1568,7 @@ function loginExitEdit(){
   loginFocusApply();
 }
 function openLoginKeyboard(el){
-  LOGIN.kb.field=el; LOGIN.kb.r=0; LOGIN.kb.c=0;
+  LOGIN.kb.field=el; LOGIN.kb.page='letters'; LOGIN.kb.r=0; LOGIN.kb.c=0;
   el.classList.add('foc');
   $('login_kb').classList.remove('off');
   renderLoginKeyboard();
@@ -1572,12 +1581,13 @@ function closeLoginKeyboard(){
 function renderLoginKeyboard(){
   const wrap=$('login_kb'); if(!wrap) return;
   wrap.innerHTML='';
-  LOGIN_KB_ROWS.forEach(row=>{
+  const wideKeys=new Set(['SPACE','DONE','#+=','ABC']);
+  currentKbRows().forEach(row=>{
     const rEl=document.createElement('div'); rEl.className='lkb_row';
     row.forEach(k=>{
       const kEl=document.createElement('div');
-      kEl.className='lkb_key'+((k==='SPACE'||k==='DONE')?' wide':'');
-      kEl.textContent = k==='SPACE' ? '␣' : (k==='DONE' ? 'OK ✓' : ((LOGIN.kb.shift && /^[a-z]$/.test(k)) ? k.toUpperCase() : k));
+      kEl.className='lkb_key'+(wideKeys.has(k)?' wide':'');
+      kEl.textContent = k==='SPACE' ? '␣' : (k==='DONE' ? 'OK ✓' : ((LOGIN.kb.page==='letters' && LOGIN.kb.shift && /^[a-z]$/.test(k)) ? k.toUpperCase() : k));
       rEl.appendChild(kEl);
     });
     wrap.appendChild(rEl);
@@ -1592,7 +1602,7 @@ function focusLoginKeyboard(){
   if(keys[LOGIN.kb.c]) keys[LOGIN.kb.c].classList.add('foc');
 }
 function loginKbMove(dr, dc){
-  const rows=LOGIN_KB_ROWS;
+  const rows=currentKbRows();
   if(dc!==0){
     const row=rows[LOGIN.kb.r];
     LOGIN.kb.c=Math.max(0, Math.min(row.length-1, LOGIN.kb.c+dc));
@@ -1604,13 +1614,15 @@ function loginKbMove(dr, dc){
   }
 }
 function loginKbPress(){
-  const row=LOGIN_KB_ROWS[LOGIN.kb.r]; const k=row[LOGIN.kb.c]; const f=LOGIN.kb.field;
+  const row=currentKbRows()[LOGIN.kb.r]; const k=row[LOGIN.kb.c]; const f=LOGIN.kb.field;
   if(!f) return;
   if(k==='DONE'){ loginExitEdit(); return; }
   if(k==='⌫'){ f.value=f.value.slice(0,-1); return; }
   if(k==='⇧'){ LOGIN.kb.shift=!LOGIN.kb.shift; renderLoginKeyboard(); return; }
   if(k==='SPACE'){ f.value+=' '; return; }
-  const ch=(LOGIN.kb.shift && /^[a-z]$/.test(k)) ? k.toUpperCase() : k;
+  if(k==='#+='){ LOGIN.kb.page='symbols'; LOGIN.kb.r=0; LOGIN.kb.c=0; renderLoginKeyboard(); return; }
+  if(k==='ABC'){ LOGIN.kb.page='letters'; LOGIN.kb.r=0; LOGIN.kb.c=0; renderLoginKeyboard(); return; }
+  const ch=(LOGIN.kb.page==='letters' && LOGIN.kb.shift && /^[a-z]$/.test(k)) ? k.toUpperCase() : k;
   f.value+=ch;
 }
 function setLoginStatus(msg, kind){
