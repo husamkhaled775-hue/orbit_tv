@@ -750,9 +750,13 @@ function activateCurrent(){
     else if(a==='live'){ openBrowse('live', '', 'Live TV'); }
     else if(a==='sports'){
       const cat=CatalogStore.load();
-      const ids=(cat && cat.sportCatIds && cat.sportCatIds.length) ? cat.sportCatIds.join(',') : '';
+      const ids=(cat && cat.sportCatIds && cat.sportCatIds.length) ? cat.sportCatIds : null;
+      // طلب صريح من المستخدم: قسم Sport يكون إله قائمة تصنيفات جانبية (كل
+      // تصنيف رياضة من الاشتراك لحاله: beIN Sports 1/2/3...، Sport on Air...)
+      // بالضبط متل قسم Live TV، مش قائمة واحدة كبيرة مدموجة بكل القنوات
+      // الرياضية سوا بدون تصنيف.
       if(!ids) toast('No sport categories detected yet — open Live TV once to load your channel list');
-      else openBrowse('live', ids, 'Sport');
+      else openBrowse('live', '', 'Sport', ids);
     }
     else toast('"'+a+'" — coming in a later step');
     return;
@@ -1877,10 +1881,15 @@ function handleLoginKey(e, K){
 const BROWSE_COLS = 4; // طلب صريح ونهائي من المستخدم: 4 أعمدة بالضبط — راجع .browse_grid
 const BROWSE = { type:null, categoryIds:'', title:'', search:'', items:[], offset:0, limit:60,
   total:0, zone:'search', idx:0, importing:false, editing:false,
-  // قائمة التصنيفات (Categories) الجانبية — تظهر بس لما ندخل قسم كامل (لايف/
-  // أفلام/مسلسلات) من الشريط الرئيسي بدون تصفية مسبقة؛ معاينات جاهزة التصفية
-  // متل "رياضة" (categoryIds جاهزة مسبقًا) بتضل بدون هاي القائمة كالسابق
-  showCats:false, catList:[], catIdx:0 };
+  // قائمة التصنيفات (Categories) الجانبية — تظهر لما ندخل قسم كامل (لايف/
+  // أفلام/مسلسلات) من الشريط الرئيسي، أو قسم مُصفّى مسبقًا بمجموعة تصنيفات
+  // محدّدة متل "Sport" (راجع catFilter تحت: طلب صريح من المستخدم إنه قسم
+  // Sport يكون إله نفس قائمة التصنيفات الجانبية متل Live TV بالضبط، بس
+  // مقتصرة على تصنيفات الرياضة فقط، مش قائمة واحدة مدموجة بدون تصنيفات)
+  showCats:false, catList:[], catIdx:0,
+  // null = بدون تصفية (لايف/أفلام/مسلسلات العادية)، Set<string> = قصر قائمة
+  // التصنيفات الجانبية + معاينة "الكل" على هاي المجموعة بس (Sport)
+  catFilter:null };
 
 function nativeQueryCatalog(type, categoryIds, search, offset, limit){
   if(window.Native && window.Native.queryCatalog){
@@ -1936,8 +1945,9 @@ function catalogTypeCats(type){
 // "الكل" + كل تصنيف حقيقي من السيرفر، كل وحدة مع عدد عناصرها الفعلي (استعلام
 // SQLite مفهرس سريع — حتى لو عشرات التصنيفات، أسرع بكثير من مجرد لمس الواجهة)
 function buildBrowseCatList(){
-  const raw=catalogTypeCats(BROWSE.type);
-  const list=[{id:'', name:'All', count:nativeCatalogCount(BROWSE.type,'')}];
+  const raw=catalogTypeCats(BROWSE.type).filter(c=>!BROWSE.catFilter || BROWSE.catFilter.has(String(c.category_id||'')));
+  const allIds = BROWSE.catFilter ? Array.from(BROWSE.catFilter).join(',') : '';
+  const list=[{id:'', name:'All', count:nativeCatalogCount(BROWSE.type, allIds)}];
   raw.forEach(c=>{
     const id=String(c.category_id||'');
     if(!id) return;
@@ -1945,13 +1955,19 @@ function buildBrowseCatList(){
   });
   return list;
 }
-function openBrowse(type, categoryIds, title){
+// catFilterIds (اختياري): مصفوفة category_id — لما تنعطى، القسم بياخد نفس
+// قائمة التصنيفات الجانبية متل أي قسم كامل (Live TV مثلًا)، بس مقصورة على
+// هاي التصنيفات فقط (طلب صريح من المستخدم لقسم Sport تحديدًا). بدونها، نفس
+// السلوك القديم تمامًا.
+function openBrowse(type, categoryIds, title, catFilterIds){
   screen='browse';
-  // القائمة الجانبية للتصنيفات تظهر فقط لما ندخل قسم كامل بدون تصفية جاهزة
-  // (categoryIds فاضي) — معاينة متل "رياضة" (عندها قائمة category_id جاهزة
-  // مسبقًا) بتضل بنفس الشكل القديم المباشر بدون هاي القائمة
-  const useCats = !categoryIds;
-  BROWSE.type=type; BROWSE.categoryIds = useCats ? '' : (categoryIds||''); BROWSE.title=title; BROWSE.search='';
+  const hasFilter = Array.isArray(catFilterIds) && catFilterIds.length>0;
+  // القائمة الجانبية للتصنيفات تظهر لما ندخل قسم كامل بدون تصفية جاهزة
+  // (categoryIds فاضي) أو قسم مُصفّى بمجموعة تصنيفات (catFilterIds)
+  const useCats = !categoryIds || hasFilter;
+  BROWSE.type=type; BROWSE.title=title; BROWSE.search='';
+  BROWSE.catFilter = hasFilter ? new Set(catFilterIds.map(String)) : null;
+  BROWSE.categoryIds = hasFilter ? catFilterIds.join(',') : (useCats ? '' : (categoryIds||''));
   BROWSE.items=[]; BROWSE.offset=0; BROWSE.total=0; BROWSE.idx=0;
   BROWSE.showCats=useCats; BROWSE.catIdx=0;
   BROWSE.catList = useCats ? buildBrowseCatList() : [];
@@ -2006,7 +2022,10 @@ function renderBrowseCatsList(){
 // الصفر (نفس مبدأ البحث — فلترة جديدة = تحميل كامل جديد، مش تحديث جزئي)
 function applyBrowseCat(){
   const c=BROWSE.catList[BROWSE.catIdx]; if(!c) return;
-  BROWSE.categoryIds=c.id; BROWSE.search=''; BROWSE.idx=0;
+  // اختيار "All" جوا قسم مُصفّى (Sport) لازم يضل مقصور على تصنيفات الفلترة،
+  // مش يرجع يفتح كل اللايف (categoryIds فاضي)
+  BROWSE.categoryIds = c.id || (BROWSE.catFilter ? Array.from(BROWSE.catFilter).join(',') : '');
+  BROWSE.search=''; BROWSE.idx=0;
   const si=$('browse_search_input'); if(si) si.value='';
   BROWSE.total=nativeCatalogCount(BROWSE.type, BROWSE.categoryIds);
   loadBrowsePage(true);
