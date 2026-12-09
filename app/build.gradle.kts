@@ -24,6 +24,12 @@ android {
         checkReleaseBuilds = false
         abortOnError = false
     }
+    // لازم نفعّلها صراحة: AGP 8+ بيعطّل توليد BuildConfig افتراضيًا. محتاجينها
+    // عشان ميزة "فحص التحديثات" (راجع checkForUpdate بـMainActivity.kt) تقارن
+    // BuildConfig.VERSION_CODE الحالي مع رقم آخر Release على GitHub.
+    buildFeatures {
+        buildConfig = true
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  يطابق cacheDir/updates/ يلي ملف التحديث المنزّل (update.apk) بينحفظ فيه
+  (راجع startUpdateDownloadThread بـMainActivity.kt). name="updates" هون هو
+  البادئة بالمسار يلي FileProvider.getUriForFile() بيولّدها بالـcontent://
+  URI، لازم تطابق اسم المجلد الفرعي تحت cacheDir بالضبط.
+-->
+<paths xmlns:android="http://schemas.android.com/apk/res/android">
+    <cache-path name="updates" path="updates/" />
+</paths>

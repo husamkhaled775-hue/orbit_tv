@@ -1,5 +1,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- ميزة "فحص التحديثات" بالإعدادات: تنزيل APK جديد من GitHub Releases
+         وفتح شاشة التثبيت الرسمية مباشرة — أندرويد 8+ بيحتاج هاي الصلاحية
+         صراحة لأي تطبيق مش من متجر رسمي يطلب فتح شاشة تثبيت. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <application
         android:allowBackup="true"
@@ -8,6 +12,19 @@
         android:banner="@mipmap/ic_launcher"
         android:usesCleartextTraffic="true"
         android:theme="@android:style/Theme.NoTitleBar.Fullscreen">
+        <!-- لازم FileProvider (مش رابط file:// مباشر) عشان نعطي تطبيق تثبيت
+             أندرويد صلاحية قراءة ملف الـAPK المنزّل من داخل مجلد الكاش
+             الخاص فينا — راجع res/xml/file_paths.xml وstartUpdateDownloadThread
+             بـMainActivity.kt. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
         <activity
             android:name=".MainActivity"
             android:exported="true"

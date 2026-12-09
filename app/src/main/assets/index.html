@@ -1147,7 +1147,80 @@ function renderNetworkSettings(){
   wrap.appendChild(srow('Refresh program guide (EPG)', epgSub, EpgStore.importing?'Updating…':'',
     ()=>{ const creds=CredsStore.load(); if(!creds){ toast('Log in first'); return; } EpgStore.startImportIfNeeded(creds, true); toast('Refreshing program guide in the background…'); renderSetContent(); focusSetContent(); }
   ));
+  wrap.appendChild(srow('Check for updates', updateCheckSub(), updateCheckBadge(), ()=>handleUpdateRowPress()));
+  const ures=document.createElement('div'); ures.className='st_result'; ures.id='update_result';
+  ures.textContent='';
+  $('set_content').appendChild(ures);
 }
+
+/* ---------------- فحص التحديثات ----------------
+   طلب صريح من المستخدم: زر "فحص التحديثات" بالإعدادات بدل ما يحتاج يفحص
+   GitHub يدويًا وينزّل/يفلش APK بنفسه. يدوي بس (مش تلقائي عند كل فتح) —
+   طلب صريح كمان. راجع MainActivity.Bridge.checkForUpdate/
+   downloadAndInstallUpdate للتنفيذ الفعلي (فحص GitHub Releases، تنزيل، فتح
+   شاشة التثبيت). */
+const UPDATE = { state:'idle', currentVersion:null, latestVersion:null, apkUrl:null, progress:0, error:null };
+function updateCheckSub(){
+  if(UPDATE.state==='checking') return 'Checking for the latest version…';
+  if(UPDATE.state==='available') return 'A new version is available — tap to download and install';
+  if(UPDATE.state==='downloading') return 'Downloading update… '+UPDATE.progress+'%';
+  if(UPDATE.state==='upToDate') return 'You already have the latest version';
+  if(UPDATE.state==='error') return 'Could not check for updates — tap to retry';
+  return 'Tap to check for a new version on GitHub';
+}
+function updateCheckBadge(){
+  if(UPDATE.state==='available') return 'Update ready';
+  if(UPDATE.state==='checking') return '…';
+  if(UPDATE.state==='downloading') return UPDATE.progress+'%';
+  return '';
+}
+function handleUpdateRowPress(){
+  if(UPDATE.state==='checking' || UPDATE.state==='downloading') return;
+  if(UPDATE.state==='available' && UPDATE.apkUrl){
+    UPDATE.state='downloading'; UPDATE.progress=0;
+    renderSetContent(); focusSetContent();
+    try{
+      if(window.Native && window.Native.downloadAndInstallUpdate) window.Native.downloadAndInstallUpdate(UPDATE.apkUrl);
+      else { toast('Updating is only available on a real device'); UPDATE.state='available'; renderSetContent(); focusSetContent(); }
+    }catch(e){ toast('Could not start the download'); UPDATE.state='available'; renderSetContent(); focusSetContent(); }
+    return;
+  }
+  UPDATE.state='checking'; UPDATE.error=null;
+  renderSetContent(); focusSetContent();
+  try{
+    if(window.Native && window.Native.checkForUpdate) window.Native.checkForUpdate();
+    else { toast('Checking for updates is only available on a real device'); UPDATE.state='idle'; renderSetContent(); focusSetContent(); }
+  }catch(e){ UPDATE.state='error'; renderSetContent(); focusSetContent(); }
+}
+// MainActivity.checkForUpdate يرجع هون بـnتيجة الفحص (نجاح/فشل، النسخة
+// الحالية/الأحدث، ورابط الـAPK لو فيه تحديث).
+window.onUpdateCheckResult = function(result){
+  if(!result || !result.ok){
+    UPDATE.state='error'; UPDATE.error = result && result.error ? result.error : 'network error';
+  } else {
+    UPDATE.currentVersion = result.currentVersion;
+    UPDATE.latestVersion = result.latestVersion;
+    UPDATE.apkUrl = result.apkUrl || null;
+    UPDATE.state = (result.updateAvailable && UPDATE.apkUrl) ? 'available' : 'upToDate';
+  }
+  if(SET.cat==='network'){ renderSetContent(); focusSetContent(); }
+  const el=$('update_result');
+  if(el){
+    if(UPDATE.state==='error') el.textContent = 'Error: '+UPDATE.error;
+    else if(UPDATE.state==='available') el.textContent = 'Current version: '+UPDATE.currentVersion+' → New version: '+UPDATE.latestVersion;
+    else if(UPDATE.state==='upToDate') el.textContent = 'Current version: '+UPDATE.currentVersion+' (latest)';
+  }
+};
+// MainActivity.startUpdateDownloadThread بيرجع هون أثناء التنزيل (نسبة
+// مئوية)، و100 لما يخلص وتفتح شاشة التثبيت فعليًا.
+window.onUpdateDownloadProgress = function(pct){
+  UPDATE.progress = pct;
+  if(pct>=100){ UPDATE.state='idle'; } // شاشة التثبيت فتحت، نرجّع الزر لوضعه الطبيعي
+  if(SET.cat==='network'){ renderSetContent(); focusSetContent(); }
+  const el=$('update_result');
+  if(el && pct<100) el.textContent = 'Downloading… '+pct+'%';
+  else if(el && pct>=100) el.textContent = 'Download complete — opening the install screen…';
+};
 async function runSpeedTest(){
   const el=$('st_result'); if(!el) return;
   el.textContent='Testing…';

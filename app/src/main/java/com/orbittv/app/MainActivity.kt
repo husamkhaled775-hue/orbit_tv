@@ -40,6 +40,8 @@ import org.videolan.libvlc.util.VLCVideoLayout
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import java.io.ByteArrayInputStream
+import java.io.File
+import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -709,6 +711,149 @@ class MainActivity : Activity() {
         }
         @JavascriptInterface
         fun clearEpg() { try { epgDb.clearAll() } catch (e: Exception) { } }
+
+        // ---------------- فحص التحديثات (GitHub Releases) ----------------
+        // طلب صريح من المستخدم: زر "فحص التحديثات" بالإعدادات بدل ما يحتاج
+        // يفحص GitHub يدويًا كل مرة وينزّل APK ويفلشها بنفسه — بضغطة وحدة هون
+        // بيفحص، ينزّل، ويفتح شاشة التثبيت مباشرة. يدوي بس (مش تلقائي عند كل
+        // فتح للتطبيق) — طلب صريح كمان.
+        // رقم الإصدار الحالي (BuildConfig.VERSION_CODE) هو بالضبط رقم تشغيل
+        // GitHub Actions (راجع -PappVersionCode=${{ github.run_number }}
+        // بـ.github/workflows/build.yml)، ونفس الرقم هو اسم tag كل Release —
+        // فمقارنة النسخة بسيطة: رقم tag أحدث Release > رقم النسخة الحالية
+        // يعني فيه تحديث، بدون أي ملف نسخة منفصل لازم نحدّثه يدويًا.
+        @JavascriptInterface
+        fun checkForUpdate() {
+            Thread {
+                try {
+                    val url = URL("https://api.github.com/repos/husamkhaled775-hue/orbit_tv/releases/latest")
+                    val conn = url.openConnection() as HttpURLConnection
+                    conn.connectTimeout = 10000
+                    conn.readTimeout = 10000
+                    conn.setRequestProperty("Accept", "application/vnd.github+json")
+                    val code = conn.responseCode
+                    if (code in 200..299) {
+                        val body = conn.inputStream.bufferedReader().use { it.readText() }
+                        val json = org.json.JSONObject(body)
+                        val tagName = json.optString("tag_name", "")
+                        val latestVersion = tagName.toIntOrNull() ?: 0
+                        var apkUrl: String? = null
+                        val assets = json.optJSONArray("assets")
+                        if (assets != null) {
+                            for (i in 0 until assets.length()) {
+                                val asset = assets.getJSONObject(i)
+                                if (asset.optString("name", "").endsWith(".apk")) {
+                                    apkUrl = asset.optString("browser_download_url", null)
+                                    break
+                                }
+                            }
+                        }
+                        val currentVersion = BuildConfig.VERSION_CODE
+                        val result = org.json.JSONObject()
+                            .put("ok", true)
+                            .put("currentVersion", currentVersion)
+                            .put("latestVersion", latestVersion)
+                            .put("updateAvailable", latestVersion > currentVersion)
+                            .put("apkUrl", apkUrl ?: "")
+                        runOnUiThread { runJs("window.onUpdateCheckResult && window.onUpdateCheckResult(" + result.toString() + ")") }
+                    } else {
+                        val err = org.json.JSONObject().put("ok", false).put("error", "HTTP $code")
+                        runOnUiThread { runJs("window.onUpdateCheckResult && window.onUpdateCheckResult(" + err.toString() + ")") }
+                    }
+                } catch (e: Exception) {
+                    val err = org.json.JSONObject().put("ok", false).put("error", (e.message ?: "network error"))
+                    runOnUiThread { runJs("window.onUpdateCheckResult && window.onUpdateCheckResult(" + err.toString() + ")") }
+                }
+            }.start()
+        }
+
+        // تنزيل ملف APK الجديد وفتح شاشة التثبيت الرسمية بأندرويد (نفس الشاشة
+        // يلي كانت تطلع لو فلشته يدويًا) — ما منثبته إحنا برمجيًا (أندرويد ما
+        // بيسمح لتطبيق عادي يثبت تطبيق ثاني بصمت بدون موافقة المستخدم على أي
+        // حال)، بس منوصله لنفس الشاشة بضغطة وحدة بدل ما يدور عالملف بنفسه.
+        @JavascriptInterface
+        fun downloadAndInstallUpdate(apkUrl: String) {
+            runOnUiThread {
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O &&
+                    !packageManager.canRequestPackageInstalls()) {
+                    // أندرويد 8+: لازم المستخدم يفعّل "تثبيت تطبيقات من مصادر
+                    // غير معروفة" لهاد التطبيق بالذات قبل ما نقدر نفتح شاشة
+                    // التثبيت — نوجهه لشاشة الإعداد المباشرة بدل ما نخليه يدور
+                    // عليها بنفسه بقوائم الإعدادات.
+                    try {
+                        val settingsIntent = Intent(
+                            android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                            Uri.parse("package:$packageName")
+                        )
+                        settingsIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        startActivity(settingsIntent)
+                    } catch (ignored: Exception) { }
+                    runJs("toast(" + org.json.JSONObject.quote(
+                        "فعّل \"السماح بتثبيت تطبيقات من مصادر غير معروفة\" لهذا التطبيق، وبعدين اضغط تحديث مرة ثانية"
+                    ) + ")")
+                    return@runOnUiThread
+                }
+                startUpdateDownloadThread(apkUrl)
+            }
+        }
+
+        private fun startUpdateDownloadThread(apkUrl: String) {
+            Thread {
+                try {
+                    val url = URL(apkUrl)
+                    val conn = url.openConnection() as HttpURLConnection
+                    conn.connectTimeout = 15000
+                    conn.readTimeout = 15000
+                    conn.instanceFollowRedirects = true
+                    val total = conn.contentLength
+                    val dir = File(cacheDir, "updates")
+                    if (!dir.exists()) dir.mkdirs()
+                    val outFile = File(dir, "update.apk")
+                    conn.inputStream.use { input ->
+                        FileOutputStream(outFile).use { output ->
+                            val buffer = ByteArray(8192)
+                            var downloaded = 0L
+                            var lastPct = -1
+                            while (true) {
+                                val read = input.read(buffer)
+                                if (read == -1) break
+                                output.write(buffer, 0, read)
+                                downloaded += read
+                                if (total > 0) {
+                                    val pct = ((downloaded * 100) / total).toInt()
+                                    if (pct != lastPct) {
+                                        lastPct = pct
+                                        runOnUiThread { runJs("window.onUpdateDownloadProgress && window.onUpdateDownloadProgress($pct)") }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    runOnUiThread {
+                        try {
+                            val apkUri = androidx.core.content.FileProvider.getUriForFile(
+                                this@MainActivity, "$packageName.fileprovider", outFile
+                            )
+                            val installIntent = Intent(Intent.ACTION_VIEW)
+                            installIntent.setDataAndType(apkUri, "application/vnd.android.package-archive")
+                            installIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            startActivity(installIntent)
+                            runJs("window.onUpdateDownloadProgress && window.onUpdateDownloadProgress(100)")
+                        } catch (e: Exception) {
+                            runJs("toast(" + org.json.JSONObject.quote(
+                                "تعذّر فتح شاشة التثبيت: " + (e.message ?: "")
+                            ) + ")")
+                        }
+                    }
+                } catch (e: Exception) {
+                    runOnUiThread {
+                        runJs("toast(" + org.json.JSONObject.quote(
+                            "فشل تنزيل التحديث: " + (e.message ?: "")
+                        ) + ")")
+                    }
+                }
+            }.start()
+        }
 
         // ---------------- مشغّل فيديو حقيقي (ExoPlayer) ----------------
         // رابط البث (http://server/live|movie|series/user/pass/id.ext) يتبنى
