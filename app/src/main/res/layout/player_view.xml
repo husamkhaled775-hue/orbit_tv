@@ -15,6 +15,13 @@
   طبقة شفافة فوقه أو تحته — هاد الحل القياسي المعروف لهالمشكلة بالضبط.
   الكلفة: استهلاك بطارية/معالجة أعلى شوي من SurfaceView، وما بيدعم مسار
   فيديو محمي بـDRM — غير مهم هون لأن البث عندنا غير محمي (Xtream عادي).
+
+  keep_content_on_player_reset=false (بعد ما كانت true): "true" كانت تخلي
+  PlayerView يحتفظ بآخر صورة ظهرت عالشاشة حتى أثناء reset (p.stop() +
+  p.clearMediaItems() اللي بيصير بالضبط لما تنتقل لفيلم/مسلسل جديد)، فكان
+  المستخدم يشوف الكادر الأخير من الفيديو السابق لحظة قبل ما الفيديو الجديد
+  يبلش يبين — بلاغ حقيقي من المستخدم. false بيخلي الشاشة ترجع سودا فورًا
+  عند الـreset (لون خلفية الـview نفسه أسود، مش "وميض" أو فراغ).
 -->
 <androidx.media3.ui.PlayerView
     xmlns:android="http://schemas.android.com/apk/res/android"
@@ -25,4 +32,4 @@
     android:background="@android:color/black"
     app:surface_type="texture_view"
     app:use_controller="false"
-    app:keep_content_on_player_reset="true" />
+    app:keep_content_on_player_reset="false" />

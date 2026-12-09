@@ -18,6 +18,8 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -155,8 +157,29 @@ class MainActivity : Activity() {
             .setReadTimeoutMs(15000)
         val dataSourceFactory = DefaultDataSource.Factory(this, httpFactory)
         val mediaSourceFactory = DefaultMediaSourceFactory(this).setDataSourceFactory(dataSourceFactory)
+        // مهم جدًا (سبب حقيقي موثّق لعلّة "الصورة شغالة والصوت غايب" بـExoPlayer/
+        // Media3): البناء الافتراضي لـExoPlayer.Builder ما بيطلب تركيز الصوت
+        // (Audio Focus) تلقائيًا من النظام إلا لو مررنا handleAudioFocus=true
+        // صراحة. على بعض أجهزة TV Box، من دون طلب تركيز صوت رسمي، خدمة الصوت
+        // بالنظام ممكن ما توجّه الصوت للخرج إطلاقًا رغم إن الفيديو عم يتفك
+        // تشفيره ويتعرض طبيعي (رندرر الصورة والصوت مستقلّين عن بعض بـExoPlayer،
+        // فهالفشل بيصير بصمت بدون ما يوقف التشغيل أو يرمي خطأ).
+        val audioAttributes = AudioAttributes.Builder()
+            .setUsage(C.USAGE_MEDIA)
+            .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
+            .build()
         val p = ExoPlayer.Builder(this, renderersFactory)
             .setMediaSourceFactory(mediaSourceFactory)
+            .setAudioAttributes(audioAttributes, /* handleAudioFocus= */ true)
+            .build()
+        // سبب حقيقي ثاني موثّق لنفس العرض: محتوى صوت متعدد القنوات (5.1/7.1 —
+        // شائع جدًا بترميز EAC3/AC3 بسيرفرات Xtream) ممكن يفشل فك تشفيره
+        // للخرج الفعلي لو عدد قنوات الصوت أكبر مما يدعمه خرج الجهاز، حتى لو
+        // الـvideo codec نفسه (eac3) كان سبق واشتغل بملف ثاني بعدد قنوات
+        // مختلف. هاد القيد يخلي اختيار مسار الصوت يتأقلم مع إمكانيات الجهاز
+        // الفعلية بدل ما يفشل بصمت.
+        p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
+            .setConstrainAudioChannelCountToDeviceCapabilities(true)
             .build()
         playerView.player = p
         p.addListener(object : Player.Listener {
@@ -280,7 +303,11 @@ class MainActivity : Activity() {
         // الحقيقية المكتشفة من جهاز المستخدم).
         playerView = LayoutInflater.from(this).inflate(R.layout.player_view, null) as PlayerView
         playerView.useController = false // التحكم كله من واجهتنا بالـD-pad، مش شريط ExoPlayer الجاهز
-        playerView.setKeepContentOnPlayerReset(true)
+        // false (كانت true): منع ظهور آخر كادر من الفيديو/الفيلم السابق لحظة
+        // الانتقال لفيلم جديد — بلاغ حقيقي من المستخدم. راجع التعليق المفصّل
+        // بـres/layout/player_view.xml (المصدر الفعلي لهالقيمة؛ هاد استدعاء
+        // برمجي إضافي بس للتوضيح/الاتساق مع نفس القيمة).
+        playerView.setKeepContentOnPlayerReset(false)
 
         val root = FrameLayout(this)
         root.addView(playerView, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT, Gravity.CENTER))

@@ -304,6 +304,14 @@
      شريط تقدّم زمني حقيقي (Seek) لأنه مو بث مباشر */
   #player{position:fixed;inset:0;z-index:250;background:transparent;display:flex;flex-direction:column;justify-content:space-between;pointer-events:none}
   #player.off{display:none}
+  /* اسم الفيلم/المسلسل + شريط التقدّم يختفوا تلقائيًا بعد ثوان قليلة من
+     التشغيل المستقر (بلاغ صريح من المستخدم: ظهورهم الدائم فوق الصورة طول
+     وقت المشاهدة "مزعج جدًا") ويرجعوا يظهروا فورًا عند أي ضغطة ريموت
+     (OK/Seek) أو تغيّر حالة حقيقي (buffering/error) — تمامًا متل أي مشغل
+     فيديو حقيقي. ما منخفيهم أبدًا وقت buffering/error (status) لأنه معلومة
+     مفيدة لازم تضل ظاهرة. */
+  #player .pl_top, #player .pl_bottom{transition:opacity .4s ease}
+  #player.ui-hidden .pl_top, #player.ui-hidden .pl_bottom{opacity:0}
   .pl_top{margin:40px 60px 0}
   .pl_title{font-size:20px;font-weight:800;background:rgba(10,10,12,.72);display:inline-block;
     padding:8px 18px;border-radius:10px;backdrop-filter:blur(6px)}
@@ -2310,7 +2318,23 @@ function handleLiveOverlayKey(e){
    شاشة تشغيل الأفلام/المسلسلات (VOD Player) — نفس مبدأ #liveoverlay
    تمامًا، بس مع شريط تقدّم زمني حقيقي وتحكم Seek (مو بث مباشر)
    ============================================================ */
-const PLAYER = { item:null, fromScreen:'home', state:'idle', errorMsg:null, posMs:0, durMs:0, bufferTimer:null, diag:null };
+const PLAYER = { item:null, fromScreen:'home', state:'idle', errorMsg:null, posMs:0, durMs:0, bufferTimer:null, diag:null, uiHideTimer:null };
+const PLAYER_UI_AUTOHIDE_MS = 4000;
+// يورّي اسم الفيلم/شريط التقدّم فورًا، وبيرتّب إخفاءهم تلقائيًا بعد فترة لو
+// التشغيل مستقر (state==='playing' بدون أي رسالة حالة ظاهرة) — يُستدعى عند
+// فتح المشغل، عند أي ضغطة ريموت بشاشة التشغيل، وعند أي تغيّر حالة حقيقي.
+// ما بيُستدعى من مجرد "تكة" موضع دورية عادية (updatePlayerProgress)، عشان
+// هيك بالضبط يختفي الشريط لحاله وقت مشاهدة مستقرة بدل ما يضل ظاهر دايمًا.
+function showPlayerUi(){
+  if(PLAYER.uiHideTimer){ clearTimeout(PLAYER.uiHideTimer); PLAYER.uiHideTimer=null; }
+  const el=$('player'); if(el) el.classList.remove('ui-hidden');
+  if(PLAYER.state==='playing'){
+    PLAYER.uiHideTimer=setTimeout(()=>{
+      const p=$('player'); if(p) p.classList.add('ui-hidden');
+      PLAYER.uiHideTimer=null;
+    }, PLAYER_UI_AUTOHIDE_MS);
+  }
+}
 function openPlayer(item){
   const creds=CredsStore.load();
   const url=buildStreamUrl(creds, item.xtream);
@@ -2322,7 +2346,9 @@ function openPlayer(item){
   screen='player';
   pauseHeroRotation();
   $('player').classList.remove('off');
+  $('player').classList.remove('ui-hidden');
   renderPlayer();
+  showPlayerUi();
   try{
     if(window.Native && window.Native.startPlayback){
       window.Native.startPlayback(url);
@@ -2337,6 +2363,7 @@ function openPlayer(item){
 }
 function closePlayer(){
   clearBufferTimeout(PLAYER);
+  if(PLAYER.uiHideTimer){ clearTimeout(PLAYER.uiHideTimer); PLAYER.uiHideTimer=null; }
   try{ if(window.Native && window.Native.stopPlayback) window.Native.stopPlayback(); }catch(e){}
   $('player').classList.add('off');
   exitFullscreenPlayback();
@@ -2377,13 +2404,14 @@ function updatePlayerProgress(){
 function handlePlayerKey(e, K){
   if(isBackKey(e)){ closePlayer(); return; }
   if(K.K_OK){
+    showPlayerUi();
     try{
       if(PLAYER.state==='playing'){ Native.pausePlayback(); } else { Native.resumePlayback(); }
     }catch(err){}
     return;
   }
-  if(K.K_LEFT){ try{ Native.seekByPlayback(-10000); }catch(err){} return; }
-  if(K.K_RIGHT){ try{ Native.seekByPlayback(10000); }catch(err){} return; }
+  if(K.K_LEFT){ showPlayerUi(); try{ Native.seekByPlayback(-10000); }catch(err){} return; }
+  if(K.K_RIGHT){ showPlayerUi(); try{ Native.seekByPlayback(10000); }catch(err){} return; }
 }
 // يُنادى من Kotlin (MainActivity.notifyPlayerState) بعد كل تغيّر حالة فعلي
 // بالمشغّل — نفس أسلوب window.onCatalogImportDone/onEpgImportDone الموجود
@@ -2406,7 +2434,7 @@ window.onPlayerState = function(state, errorMsg, posMs, durMs, diag){
     const changed = !!state && state!==PLAYER.state;
     if(state) { PLAYER.state=state; PLAYER.errorMsg=errorMsg; }
     PLAYER.posMs=posMs||0; PLAYER.durMs=durMs||0;
-    if(changed) renderPlayer(); else updatePlayerProgress();
+    if(changed){ renderPlayer(); showPlayerUi(); } else updatePlayerProgress();
   }
 };
 
