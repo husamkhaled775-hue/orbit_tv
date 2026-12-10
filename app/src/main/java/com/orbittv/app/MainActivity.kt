@@ -31,6 +31,7 @@ import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
+import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import android.os.Handler
 import android.os.Looper
@@ -1199,6 +1200,12 @@ class MainActivity : Activity() {
                     lp.leftMargin = leftPx
                     lp.topMargin = topPx
                     playerView.layoutParams = lp
+                    // صندوق المعاينة غالبًا أقرب للمربع (مش 16:9 متل الفيديو الحقيقي)،
+                    // فوضع FIT الافتراضي كان يرسم الفيديو بحجمه الحقيقي (بالنسبة الصحيحة)
+                    // ويسيب فراغ فاضي حوله جوا الصندوق — هاد بالضبط اللي المستخدم
+                    // قصده بـ"الفيديو مش قد المساحة المخصصة اله". ZOOM بيكبّر الفيديو
+                    // (بقص بسيط بالأطراف) لحتى يملأ الصندوق كامل بدون أي فراغ.
+                    playerView.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
                     // بنسجّل root الحقيقي + المحسوب هون، وبعدين نقرأ
                     // playerView.width/height الفعلية بـpost() (بعد ما يصير
                     // layout pass فعلي) — عشان نتأكد الـLayoutParams انطبقت
@@ -1217,6 +1224,9 @@ class MainActivity : Activity() {
                     playerView.layoutParams = FrameLayout.LayoutParams(
                         FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT, Gravity.CENTER
                     )
+                    // رجّع وضع العرض الطبيعي (FIT) للشاشة الكاملة — هونيك الصندوق
+                    // أصلا نفس نسبة الفيديو تقريبًا فما في داعي لأي قص.
+                    playerView.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
                 } catch (ignored: Throwable) { }
             }
         }
