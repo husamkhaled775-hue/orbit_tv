@@ -164,6 +164,15 @@
   #detail{position:fixed;inset:0;z-index:220;overflow-y:auto;background:var(--bg)}
   #detail.off{display:none}
   #detail .det_bg{position:absolute;top:0;left:0;right:0;height:60vh;background-size:cover;background-position:center}
+  /* علّة حقيقية: شعار القناة (مربّع صغير من مزوّد الـIPTV) كان يتحمّل كخلفية
+     det_bg بنفس طريقة فيلم/مسلسل (background-size:cover على بانر عريض
+     60vh) — هيك شعار صغير يتمطّط ويتقصّ بشكل كبير جدًا وطالع ضبابي/مبكسل،
+     وهاد بالضبط اللي المستخدم وصفه (حجم كبير جدًا + وضوح سيئ). الحل: لقنوات
+     اللايف بس، نعرض الشعار كامل بدون تمطيط (contain) على خلفية غامقة محايدة
+     بدل ما نكبّره على طول البانر — هاد ما يرفع دقة الصورة الأصلية (محدودة
+     بما يوفّره مزوّد الـIPTV نفسه بملفات القنوات)، بس بيمنع التشويه/التكبير
+     الزايد يلي كان يخلّيها تبين أسوأ من حجمها الحقيقي. */
+  #detail .det_bg.kind-live{background-size:contain;background-color:#0b0c10}
   #detail .det_grad{position:absolute;top:0;left:0;right:0;height:60vh;
     background:linear-gradient(0deg,var(--bg) 0%,rgba(11,12,16,.3) 60%,rgba(11,12,16,.55) 100%)}
   #detail .det_content{position:relative;z-index:2;padding:30vh 60px 60px}
@@ -1405,7 +1414,7 @@ function renderDetail(){
       `</div>`;
   }
   $('detail').innerHTML = `
-    <div class="det_bg" ${lazyBgAttrs(it)}></div>
+    <div class="det_bg${it.kind==='live'?' kind-live':''}" ${lazyBgAttrs(it)}></div>
     <div class="det_grad"></div>
     <div class="det_content">
       <div class="det_title">${it.name}</div>
