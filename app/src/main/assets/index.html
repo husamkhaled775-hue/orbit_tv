@@ -1114,6 +1114,41 @@ for(let i=0;i<BG_HUE_COUNT;i++){
     css: bgWaveCss(h,h2,h3,[.32,.26,.22])
   });
 }
+// مجموعة ثيمات إضافية "ساتان" (طلب صريح من المستخدم: بعت صورة مرجعية لعشر
+// باقات ألوان ناعمة/ساتانية، وطلب نضيفها كثيمات اختيارية). أخذنا الألوان
+// الفعلية من الصورة (حللناها بأداة تحليل صور) بدل ما نخترعها من عندنا، بس
+// خلّينا نفس خلفية التطبيق الغامقة (مش الكريمي الفاتح يلي بالصورة الأصلية)
+// عشان النص الأبيض والألواح شبه الشفافة المصممة أصلًا لخلفية غامقة تضل
+// مقروءة وواضحة. القيم (h=درجة اللون، s=التشبّع) طلعت فعليًا من متوسط
+// بكسلات كل باقة بالصورة المرسلة.
+const BG_SATIN = [
+  {name:'Satin Sand',     h:27,  s:55},
+  {name:'Satin Ocean',    h:206, s:45},
+  {name:'Satin Sage',     h:79,  s:28},
+  {name:'Satin Lavender', h:264, s:20},
+  {name:'Satin Rose',     h:356, s:50},
+  {name:'Satin Teal',     h:186, s:42},
+  {name:'Satin Silver',   h:213, s:12},
+  {name:'Satin Gold',     h:34,  s:60},
+  {name:'Satin Seafoam',  h:191, s:36},
+  {name:'Satin Mauve',    h:358, s:32}
+];
+// نفس تخطيط bgWaveCss (3 بقع radial-gradient بنفس المواضع) بس بلون واحد
+// (مش 3 ألوان مختلفة) وتفاوت إضاءة/شفافية بس — عشان يطلع إحساس "ساتان"
+// ناعم موحّد بدل قوس قزح ملوّن، أقرب لإحساس الصورة المرجعية.
+function bgSatinCss(h,s){
+  return `radial-gradient(ellipse 65% 55% at 20% 10%, hsla(${h},${s}%,62%,.30), transparent 62%), `+
+         `radial-gradient(ellipse 60% 50% at 82% 30%, hsla(${h},${s}%,48%,.26), transparent 60%), `+
+         `radial-gradient(ellipse 70% 60% at 45% 100%, hsla(${h},${s}%,38%,.30), transparent 68%)`;
+}
+BG_SATIN.forEach((p,i)=>{
+  BG_PRESETS.push({
+    id:'satin'+i,
+    name:p.name,
+    swatch:`linear-gradient(135deg, hsl(${p.h},${p.s}%,70%), hsl(${p.h},${p.s}%,50%), hsl(${p.h},${p.s}%,30%))`,
+    css: bgSatinCss(p.h,p.s)
+  });
+});
 function bgPresetById(id){ return BG_PRESETS.find(p=>p.id===id) || BG_PRESETS[0]; }
 function applyAppearanceFromSettings(){
   const s = SettingsStore.load();
