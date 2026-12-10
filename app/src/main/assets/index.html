@@ -2611,22 +2611,24 @@ function renderLiveOverlay(){
   const it=LIVEOVERLAY.item; if(!it) return;
   const map = EpgStore.nowNextBatch([it.epgChannelId]);
   const info = map[it.epgChannelId];
-  let body;
-  if(!info || !info.current){
-    body = `<div class="lo_empty">No program guide available for this channel</div>`;
-  } else {
+  // طلب صريح من المستخدم: لما ما في دليل برامج للقناة، ما نعرض أي بطاقة
+  // إطلاقًا (لا اسم القناة ولا رسالة "No program guide...") — كانت مزعجة
+  // بتظهر فوق كل قناة لايف ما إلها EPG. البطاقة فقط تظهر لما في معلومة
+  // برنامج حالي فعلية نعرضها.
+  let card = '';
+  if(info && info.current){
     const now=Date.now()-EpgStore.offsetMs();
     const pct=Math.max(0, Math.min(100, ((now-info.current.start)/(info.current.stop-info.current.start))*100));
-    body = `<div class="lo_cur">${info.current.title}</div>
+    const body = `<div class="lo_cur">${info.current.title}</div>
       <div class="lo_bar"><div class="lo_fill" style="width:${pct.toFixed(0)}%"></div></div>
       ${info.next ? `<div class="lo_next">Next: ${info.next.title}</div>` : ''}`;
+    card = `<div class="lo_card"><div class="lo_chan">${it.name}</div>${body}</div>`;
   }
   let badge='';
   if(LIVEOVERLAY.state==='buffering') badge=`<div class="lo_noplayer">Buffering…</div>`;
   else if(LIVEOVERLAY.state==='error') badge=`<div class="lo_noplayer">⚠ ${LIVEOVERLAY.errorMsg||'Playback error — check the connection/subscription'}</div>`;
   else if(LIVEOVERLAY.state==='nopreview') badge=`<div class="lo_noplayer">Preview mode — native player bridge not available here</div>`;
-  $('liveoverlay').innerHTML = `${badge}
-    <div class="lo_card"><div class="lo_chan">${it.name}</div>${body}</div>`;
+  $('liveoverlay').innerHTML = `${badge}${card}`;
 }
 function handleLiveOverlayKey(e){
   if(isBackKey(e)) closeLiveOverlay();
