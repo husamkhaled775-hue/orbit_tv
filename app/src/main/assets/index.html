@@ -387,7 +387,8 @@
      الكامل ليش ما منحط أي خلفية هون ولا بأي جد له). */
   .bp_video{flex:1;min-height:0;position:relative}
   .bp_badge{position:absolute;top:16px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,.72);
-    color:#fff;padding:7px 16px;border-radius:20px;font-size:13px;font-weight:600;z-index:2}
+    color:#fff;padding:7px 16px;border-radius:20px;font-size:13px;font-weight:600;z-index:2;
+    max-width:92%;white-space:normal;text-align:center;line-height:1.4}
   .bp_info{padding-block:14px 10px}
   .bp_name{font-size:18px;font-weight:800;color:#fff}
   .bp_actions{display:flex;gap:10px;flex-wrap:wrap}
@@ -2504,7 +2505,7 @@ function appendBrowseChanListRows(items, startIndex){
 // مهلة استقرار (debounce) 350ms قبل أي تشغيل فعلي، عشان المرور السريع بين
 // قنوات كتير (ضغط مطوّل فوق/تحت) ما يطلق عشرات طلبات تشغيل متتالية على
 // سيرفر المستخدم — نفس مبدأ maybeLoadBrowseMore/scheduleBrowseCatApply.
-const LIVE_PREVIEW = { item:null, state:'idle', errorMsg:null, bufferTimer:null };
+const LIVE_PREVIEW = { item:null, state:'idle', errorMsg:null, bufferTimer:null, diag:null };
 let _livePreviewTimer=null, _livePreviewGen=0;
 function scheduleLivePreview(){
   if(BROWSE.type!=='live') return;
@@ -2525,7 +2526,7 @@ function startLivePreview(item){
   clearBufferTimeout(LIVE_PREVIEW);
   const creds=CredsStore.load();
   const url=buildStreamUrl(creds, item.xtream);
-  LIVE_PREVIEW.item=item; LIVE_PREVIEW.state='buffering'; LIVE_PREVIEW.errorMsg=null;
+  LIVE_PREVIEW.item=item; LIVE_PREVIEW.state='buffering'; LIVE_PREVIEW.errorMsg=null; LIVE_PREVIEW.diag=null;
   renderLivePreviewInfo();
   syncLivePreviewRect();
   try{
@@ -2548,7 +2549,7 @@ function stopLivePreview(){
     try{ if(window.Native && window.Native.stopPlayback) window.Native.stopPlayback(); }catch(e){}
   }
   try{ if(window.Native && window.Native.exitLivePreviewMode) window.Native.exitLivePreviewMode(); }catch(e){}
-  LIVE_PREVIEW.item=null; LIVE_PREVIEW.state='idle'; LIVE_PREVIEW.errorMsg=null;
+  LIVE_PREVIEW.item=null; LIVE_PREVIEW.state='idle'; LIVE_PREVIEW.errorMsg=null; LIVE_PREVIEW.diag=null;
 }
 function renderLivePreviewInfo(){
   const nameEl=$('bp_name'), badgeEl=$('bp_badge'), favBtn=$('bp_act_fav');
@@ -2556,9 +2557,17 @@ function renderLivePreviewInfo(){
   if(nameEl) nameEl.textContent = it ? it.name : '';
   if(favBtn && it) favBtn.textContent = FavStore.has(it.id) ? '★ Favorited' : '☆ Add to Favorite';
   if(badgeEl){
-    if(LIVE_PREVIEW.state==='buffering'){ badgeEl.textContent='Buffering…'; badgeEl.style.display=''; }
-    else if(LIVE_PREVIEW.state==='error'){ badgeEl.textContent='⚠ '+(LIVE_PREVIEW.errorMsg||'Playback error'); badgeEl.style.display=''; }
+    // سطر تشخيصي مؤقت (LIVE_PREVIEW.diag، من buildDiagString بـMainActivity.kt
+    // عبر window.onPlayerState) — المستخدم بلّغ "صوت بدون صورة بكل القنوات"
+    // بمعاينة اللايف تحديدًا، بينما نفس المحرك (ExoPlayer) شغّال طبيعي
+    // بالشاشة الكاملة. بنحتاج حقيقة "هل الفيديو تفكّك فعليًا لأبعاد حقيقية
+    // (video=WxH) أو لا" بدل ما نخمّن أعمى بعد كل تجربة على جهاز حقيقي ما
+    // نقدر نوصله مباشرة. سطر مؤقت للتشخيص، رح يتشال أول ما نحسم السبب.
+    const diagSuffix = LIVE_PREVIEW.diag ? ' ['+LIVE_PREVIEW.diag+']' : '';
+    if(LIVE_PREVIEW.state==='buffering'){ badgeEl.textContent='Buffering…'+diagSuffix; badgeEl.style.display=''; }
+    else if(LIVE_PREVIEW.state==='error'){ badgeEl.textContent='⚠ '+(LIVE_PREVIEW.errorMsg||'Playback error')+diagSuffix; badgeEl.style.display=''; }
     else if(LIVE_PREVIEW.state==='nopreview'){ badgeEl.textContent='Preview mode — native player bridge not available here'; badgeEl.style.display=''; }
+    else if(LIVE_PREVIEW.diag){ badgeEl.textContent=diagSuffix.trim(); badgeEl.style.display=''; }
     else { badgeEl.style.display='none'; }
   }
 }
@@ -3053,11 +3062,14 @@ window.onPlayerState = function(state, errorMsg, posMs, durMs, diag){
     if(changed){ renderPlayer(); showPlayerUi(); } else updatePlayerProgress();
   } else if(screen==='browse' && BROWSE.type==='live'){
     // نفس محرّك ExoPlayer يلي يشتغل بـopenLiveOverlay تمامًا، بس هون التكات
-    // بتوجّه لحالة LIVE_PREVIEW (مستطيل صغير) مش LIVEOVERLAY (ملء الشاشة)
+    // بتوجّه لحالة LIVE_PREVIEW (مستطيل صغير) مش LIVEOVERLAY (ملء الشاشة).
+    // diag بنلتقطه ونعيد الرسم حتى لو ما تغيّرت الحالة (state ممكن يوصل
+    // null من تكة onVideoSizeChanged فقط) — تشخيص مؤقت (راجع التعليق فوق
+    // renderLivePreviewInfo) لعلّة "صوت بدون صورة" المبلّغة من المستخدم.
     if(state && state!=='buffering') clearBufferTimeout(LIVE_PREVIEW);
-    const changed = !!state && state!==LIVE_PREVIEW.state;
     if(state){ LIVE_PREVIEW.state=state; LIVE_PREVIEW.errorMsg=errorMsg; }
-    if(changed) renderLivePreviewInfo();
+    if(diag) LIVE_PREVIEW.diag=diag;
+    renderLivePreviewInfo();
   }
 };
 
