@@ -79,16 +79,25 @@
   .card.foc .poster,.gcard.foc .gposter,.epcard.foc .epthumb{box-shadow:0 4px 14px rgba(0,0,0,.4),0 0 0 2px var(--accent),0 0 18px 2px color-mix(in srgb, var(--accent) 40%, transparent)}
 
   /* ---------------- البانر الرئيسي (Hero) ---------------- */
-  /* طلب صريح من المستخدم: البانر كان كبير/طويل جدًا بالنسبة لصورة بوستر
-     عمودية (الشكل الطبيعي لصورة فيلم/مسلسل) — فلما background-size:cover
-     بيكبّرها لتغطي صندوق عريض وطويل متل هيك، كانت تتقص بشكل كبير وتصير
-     زوم قريب جدًا ما بيبيّن الممثلين كاملين. تصغير ارتفاع الصندوق هون بيقلل
-     مقدار التكبير اللازم لتغطيته، فيبيّن جزء أكبر من عرض الصورة (الممثلين
-     أوضح) بدل ما يصير زوم مبالغ فيه على نص الصورة بس.*/
+  /* طلب صريح من المستخدم (مرّتين): البانر كان بيقص صورة البوستر بشكل كبير
+     ومابين الممثلين صح. أول محاولة (تصغير ارتفاع الصندوق فقط) ما كانت كافية:
+     صورة البوستر شكلها طولاني (عمودي، ~2:3) والصندوق عريض البانر بعرض
+     الشاشة كاملة — يعني background-size:cover بيكبّرها حسب العرض مش
+     الارتفاع، فبتطلع شريحة أفقية ضيقة جدًا من نص الصورة بس (أكتاف/درع
+     متل ما ظهر بالصورة يلي بعتها المستخدم)، بغض النظر عن ارتفاع الصندوق.
+     الحل الصحيح: صورة البوستر الحقيقية (الطبقة الأمامية .hbg_fg) تتعرض
+     كاملة بدون أي قص (background-size:contain)، وخلفها طبقة تانية
+     (.hbg_blur) نفس الصورة لكن مكبّرة ومموّهة (blur) تملي باقي الصندوق
+     بدل ما يضل فراغ فاضي حوالين الصورة — نفس أسلوب "خلفية مموّهة" المعتمد
+     بتطبيقات كتير لصور عمودية داخل بانر أفقي.*/
   #hero{position:relative;width:100%;height:40vh;min-height:280px;overflow:hidden;flex-shrink:0}
-  #hero .hbg{position:absolute;inset:0;background-size:cover;background-position:center;
-    transition:opacity .5s ease;opacity:1}
-  #hero .hbg.hbg_fallback{background-image:linear-gradient(135deg,#232637,#0b0c10)}
+  #hero .hbg{position:absolute;inset:0;transition:opacity .5s ease;opacity:1}
+  #hero .hbg_blur{position:absolute;inset:-5%;background-size:cover;background-position:center;
+    filter:blur(28px) brightness(.5);transform:scale(1.08)}
+  #hero .hbg_fg{position:absolute;inset:0;background-size:contain;background-position:center;
+    background-repeat:no-repeat}
+  #hero .hbg.hbg_fallback{background-image:linear-gradient(135deg,#232637,#0b0c10);
+    background-size:cover;background-position:center}
   #hero .hgrad{position:absolute;inset:0;
     background:linear-gradient(0deg,var(--bg) 0%,rgba(11,12,16,.2) 55%,rgba(11,12,16,.55) 100%),
     linear-gradient(90deg,rgba(11,12,16,.85) 0%,rgba(11,12,16,.25) 45%,transparent 75%)}
@@ -826,19 +835,27 @@ function renderHeroFor(it){
   document.querySelectorAll('#hero .hbg').forEach(e=>e.remove());
   const bg=document.createElement('div'); bg.className='hbg';
   if(it.poster){
-    // طلب صريح من المستخدم: البانر فوق الصفحة الرئيسية لازم يعرض صور
-    // حقيقية للأفلام/المسلاسات (مش مربع لون متدرّج) وهو عم يدور. نفس نمط
-    // التحميل الهادئ المعتمد بكل مكان (lazyBgAttrs/LazyImg): خلفية محايدة
-    // فورًا، والبوستر الحقيقي يتحمّل فوقها بدون وميض لوني. البانر ظاهر على
-    // الشاشة فعليًا من أول لحظة (مش لازم تمرير/scroll)، فمنحمّله فورًا
-    // (loadNow) بدل ما ننتظر IntersectionObserver يلي صمّم لعناصر برا الشاشة.
-    bg.style.backgroundImage=POSTER_LOADING_BG;
-    bg.dataset.src=it.poster;
+    // طلب صريح من المستخدم (مرّتين): البانر فوق الصفحة الرئيسية لازم يعرض
+    // صور حقيقية للأفلام/المسلاسات كاملة وواضحة، مش مقصوصة/مزومة لدرجة ما
+    // تبيّن الممثلين. راجع التعليق الكامل بالـCSS فوق (.hbg_blur/.hbg_fg)
+    // للسبب: صورة البوستر طولانية والبانر عريض، فـbackground-size:cover
+    // وحدها كانت تقص جزء كبير. هلأ طبقتين: خلفية مموّهة مكبّرة (تملي
+    // الصندوق بدون فراغ) + صورة البوستر الحقيقية فوقها كاملة بدون أي قص.
+    // نفس نمط التحميل الهادئ المعتمد بكل مكان: خلفية محايدة فورًا، والصورة
+    // الحقيقية تتحمّل فوقها بدون وميض لوني. البانر ظاهر فعليًا من أول لحظة
+    // (مش لازم تمرير/scroll)، فمنحمّل الطبقتين فورًا (loadNow) بدل ما ننتظر
+    // IntersectionObserver يلي صمّم لعناصر برا الشاشة.
+    const blur=document.createElement('div'); blur.className='hbg_blur';
+    const fg=document.createElement('div'); fg.className='hbg_fg';
+    blur.style.backgroundImage=POSTER_LOADING_BG; blur.dataset.src=it.poster;
+    fg.style.backgroundImage=POSTER_LOADING_BG; fg.dataset.src=it.poster;
+    bg.appendChild(blur); bg.appendChild(fg);
+    $('hero').insertBefore(bg, $('hero').firstChild);
+    LazyImg.loadNow(blur); LazyImg.loadNow(fg);
   } else {
     bg.style.background=it.bg;
+    $('hero').insertBefore(bg, $('hero').firstChild);
   }
-  $('hero').insertBefore(bg, $('hero').firstChild);
-  if(it.poster) LazyImg.loadNow(bg);
 }
 function showHeroSlide(i){ const it=heroList[i]; if(!it) return; renderHeroFor(it); }
 function startHeroRotation(){
