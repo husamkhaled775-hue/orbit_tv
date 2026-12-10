@@ -484,6 +484,21 @@
      صورة ولا صوت" المتكررة، مش أي من الأسباب التانية التي عولجت سابقًا
      (وإن كانت كلها إصلاحات صحيحة لمشاكل حقيقية منفصلة). */
   body.player-active { background:transparent !important; }
+  /* نفس الدرس بالضبط يلي فوق (body.player-active) بس لقسمي Live/Sport مع
+     لوحة المعاينة: ما يكفي إننا نخلي #browse وسلسلة أجداد bp_video شفافين
+     (راجع #browse.live_hole فوق بالـCSS) — لسا الشاشات التانية (#hero/#rows
+     أساسًا، شاشة الهوم) موجودة فعليًا بالـDOM تحت #browse وبترتسم عاديًا،
+     وbody نفسه عنده خلفية سوليدة (var(--bg) بأول قاعدة بالملف) تغطي كامل
+     الشاشة. فلما خلّينا منطقة bp_video فاضية من الرسم، يلي كان يبين "وراها"
+     مش الفيديو الحقيقي — كان محتوى شاشة الهوم (نفس الصفحة، بس تحت #browse
+     بترتيب DOM) طالع من خلال الفجوة، بالظبط متل بلاغ حقيقي من المستخدم
+     (صور أفلام الهوم بتاريخ عرضها طالعة جوا مربع المعاينة). الحل: نفس حل
+     body.player-active تمامًا — نخفي كل شاشة تانية (ما عدا #browse نفسه،
+     لازم يضل ظاهر هون) ونشفّف خلفية body، طول ما قسم Live/Sport مفتوح. */
+  body.browse-live-hole #nav, body.browse-live-hole #hero, body.browse-live-hole #rows,
+  body.browse-live-hole #settings, body.browse-live-hole #detail, body.browse-live-hole #login,
+  body.browse-live-hole #epg { display:none !important; }
+  body.browse-live-hole { background:transparent !important; }
   /* اسم القناة/الفيلم/المسلسل كامل (يشمل أي لاحقة جودة بالاسم نفسه متل FHD/
      4K يحطها بعض المزوّدين) — سطرين بدل قص بسطر وحدة، ونفس منطق الـdir
      الصحيح لكل اسم لحاله (راجع isRtlText) */
@@ -2208,15 +2223,22 @@ function openBrowse(type, categoryIds, title, catFilterIds){
 }
 function closeBrowse(){
   stopLivePreview();
+  // لازم نشيل body.browse-live-hole هون صراحة (مش بس renderBrowseShell
+  // التالي): closeBrowse ما بينادي renderBrowseShell إطلاقًا، فلو تركناها،
+  // شاشة الهوم رح تضل مخفية (display:none) حتى بعد الرجوع ليها — علّة
+  // جديدة خطيرة لو ما انتبهنا، أخطر من المشكلة الأصلية
+  document.body.classList.remove('browse-live-hole');
   screen='home'; $('browse').classList.add('off'); focusNav();
 }
 function setBrowseStatus(msg){ const el=$('browse_status'); if(el) el.textContent=msg||''; }
 function renderBrowseShell(){
   const isLiveList = BROWSE.type==='live';
-  // راجع #browse.live_hole بالـCSS: لازم تفعيلها بس لقسمي Live/Sport، حتى
-  // تنلغي الخلفية المعتمة عن سلسلة أجداد bp_video وتترك مكانه فاضي فعليًا
+  // راجع #browse.live_hole / body.browse-live-hole بالـCSS: لازم تفعيلهن
+  // سوا بس لقسمي Live/Sport، حتى تنلغي الخلفية المعتمة عن سلسلة أجداد
+  // bp_video (وتخفي شاشة الهوم المرسومة تحتها) وتترك مكانه فاضي فعليًا
   // للفيديو الحقيقي يبين من خلاله
   $('browse').classList.toggle('live_hole', isLiveList);
+  document.body.classList.toggle('browse-live-hole', isLiveList);
   const guideBtn = BROWSE.type==='live' ? `<div class="browse_guide_btn" id="browse_guide_btn">Guide</div>` : '';
   const catsHtml = BROWSE.showCats ? `<div class="browse_cats" id="browse_cats"></div>` : '';
   // طلب صريح من المستخدم: قسمي Live/Sport يطلعوا بقائمة نصية + معاينة فيديو
