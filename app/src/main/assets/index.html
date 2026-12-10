@@ -2937,9 +2937,13 @@ function handleBrowseKey(e,K){
     if(K.K_UP){ if(BROWSE.catIdx>0){ BROWSE.catIdx--; focusBrowseCatsHighlightOnly(); scheduleBrowseCatApply(); } }
     else if(K.K_DOWN){ if(BROWSE.catIdx<BROWSE.catList.length-1){ BROWSE.catIdx++; focusBrowseCatsHighlightOnly(); scheduleBrowseCatApply(); } }
     else if(K.K_RIGHT || K.K_OK){
+      // طلب صريح من المستخدم: الضغط يمين من قائمة التصنيفات كان يوصّل لصندوق
+      // البحث أول شي (خطوة إضافية مزعجة)، وبدّو يوصل مباشرة لأول عنصر
+      // بالقائمة/الشبكة (أول قناة/فيلم/مسلسل). صندوق البحث لسا موجود وقابل
+      // الوصول (UP من أول صف بالمحتوى، راجع فرع grid تحت)، بس مش أول توقف.
       clearTimeout(_browseCatApplyTimer);
       applyBrowseCat();
-      BROWSE.zone='search'; focusBrowse();
+      BROWSE.zone='grid'; BROWSE.idx=0; focusBrowse();
     }
     return;
   }
