@@ -111,14 +111,23 @@
      طلب صريح من المستخدم: شعار ثابت في الزاوية العلوية على الهوم
      والبث المباشر والأفلام والمسلاسات والسبورت، بحجم متناسق، بدون أي
      صندوق/خلفية حوله (ملف الصورة أصلًا شفاف الخلفية بالكامل، تحققنا من
-     قناة alpha قبل الاستخدام). نخفيه فقط أثناء التشغيل الفعلي بملء الشاشة
-     (body.player-active) وأثناء وضع المعاينة المباشرة بثقب الشفافية
-     (body.browse-live-hole) حتى ما يتراكب فوق الفيديو، وأثناء شاشات
-     الإعدادات/التفاصيل/الدخول/الدليل/نافذة البث المباشر المنبثقة (نفس
-     اتفاقية .off المعتمدة أصلًا بكل الشاشات) عشان يضل مربوط بالشاشات
-     الخمس يلي طلبها المستخدم تحديدًا. inset-inline-end (مش right) عشان
-     يضل بالزاوية الصح حتى لو المستخدم بدّل اتجاه الواجهة لـRTL.*/
-  #applogo{position:fixed;top:16px;inset-inline-end:26px;z-index:55;
+     قناة alpha قبل الاستخدام).
+     علّتان حقيقيتان انصلحن هون: (1) z-index الأول (55) كان أوطأ من
+     #browse نفسه (z-index:210 — شاشة Live/Movies/Series/Sport كلها)، يعني
+     الشعار كان فعليًا تحت الشاشة بالكامل ومحجوب تمامًا رغم إنه "ظاهر" من
+     ناحية display — رفعناه فوق #browse. (2) كنا منخفي الشعار كل مرة
+     body.browse-live-hole مفعّلة، بس هاي الكلاس مفعّلة طول وقت تصفح
+     Live/Sport (قائمة القنوات + صندوق المعاينة الصغير)، مش بس وقت التشغيل
+     الفعلي بملء الشاشة — يعني كانت تخفي الشعار عن Live/Sport بالكامل
+     بالغلط، بالضبط الشاشتين يلي المستخدم طلب الشعار عليهن. هلأ منخفيه بس
+     أثناء التشغيل الفعلي بملء الشاشة (body.player-active) يلي بياخد الشاشة
+     كلها فعلًا، وأثناء شاشات الإعدادات/التفاصيل/الدخول/الدليل/نافذة البث
+     المباشر المنبثقة (نفس اتفاقية .off المعتمدة أصلًا بكل الشاشات).
+     inset-inline-end (مش right) عشان يضل بالزاوية الصح حتى لو المستخدم
+     بدّل اتجاه الواجهة لـRTL. صندوق المعاينة بقائمة Live/Sport يبلّش من
+     حوالي 12% من ارتفاع الشاشة للتحت، فمكان الشعار بأعلى 16px ما بيتراكب
+     معه.*/
+  #applogo{position:fixed;top:16px;inset-inline-end:26px;z-index:265;
     pointer-events:none;height:38px;display:flex;align-items:center}
   #applogo img{height:100%;width:auto;display:block;
     filter:drop-shadow(0 2px 8px rgba(0,0,0,.55))}
@@ -128,8 +137,7 @@
   #epg:not(.off) ~ #applogo,
   #liveoverlay:not(.off) ~ #applogo,
   #player:not(.off) ~ #applogo,
-  body.player-active #applogo,
-  body.browse-live-hole #applogo{display:none}
+  body.player-active #applogo{display:none}
 
   /* ---------------- صفوف البوسترات ---------------- */
   #rows{position:relative;z-index:1;padding-top:18px;padding-bottom:40px}
