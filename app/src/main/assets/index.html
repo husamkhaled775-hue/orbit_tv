@@ -334,6 +334,44 @@
   .browse_scroll{flex:1;overflow-y:auto;padding-inline:104px 40px;padding-block:0 40px}
   .browse_grid{display:grid;grid-template-columns:repeat(4,1fr);gap:22px}
   .browse_empty{grid-column:1/-1;padding:60px 20px;text-align:center;color:var(--txt-dim);font-size:16px}
+  /* ---------------- قسمي Live TV وSport: قائمة نصية + معاينة فيديو حقيقية ----------------
+     طلب صريح من المستخدم (بعد ما شاف شبكة شعارات قنوات متفاوتة الجودة/الحجم
+     من مزوّد الـIPTV): بدل شبكة الشعارات، قائمة بأسماء القنوات + لوحة معاينة
+     فعليًا تشغّل القناة المركّز عليها فورًا (صوت وصورة حقيقيين) — هيك ما
+     تبين عيوب جودة شعار القناة الثابت أصلًا، لأن المستخدم شايف الفيديو
+     الحقيقي الشغال مش الشعار. بتستبدل شبكة الصور بالكامل لقسمي Live/Sport
+     فقط؛ الأفلام والمسلسلات تضل بشبكة البوسترات العادية متل ما هي. */
+  .browse_livesplit{flex:1;min-height:0;display:flex}
+  .browse_chanlist_wrap{width:420px;flex-shrink:0;overflow-y:auto;padding-inline:104px 20px;padding-block:0 40px}
+  .browse_body.with_cats .browse_chanlist_wrap{padding-inline-start:28px}
+  .browse_chanlist{display:flex;flex-direction:column;gap:3px}
+  .ch_row{display:flex;align-items:center;gap:12px;padding:9px 14px;border-radius:10px;cursor:pointer}
+  .ch_row.foc{background:var(--pill);box-shadow:inset 0 0 0 2px var(--accent)}
+  .ch_icon{width:30px;height:30px;flex-shrink:0;border-radius:6px;background-size:contain;
+    background-repeat:no-repeat;background-position:center}
+  .ch_info{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+  .ch_name{font-size:14.5px;color:var(--txt);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  /* نفس فكرة .gepg بالشبكة القديمة بالضبط (سطر "البرنامج الحالي" تحت اسم
+     القناة) — لسا مفيدة حتى بعد التحول لقائمة نصية، تساعد المستخدم يميّز
+     القنوات بسرعة وهو يتصفح، قبل ما توصل المعاينة الحية لتركيزه */
+  .ch_epg{font-size:11px;color:var(--txt-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .ch_epg.none{opacity:.55;font-style:italic}
+  .browse_preview{flex:1;min-width:0;padding-inline:0 40px;padding-block:0 40px;display:flex;flex-direction:column}
+  /* bp_video يضل خلفيته شفافة عمدًا — هون بالضبط المكان يلي الفيديو
+     الحقيقي (Native، ExoPlayer) بيبين من خلاله بدل شعار ثابت (راجع
+     syncLivePreviewRect/setLivePreviewRect بـMainActivity.kt: نفس أسلوب
+     #liveoverlay/#player تمامًا، بس بمستطيل أصغر مكانه بيتحدد فعليًا من
+     مكان هاد العنصر على الشاشة، مش ملء الشاشة). ما منحط border-radius هون
+     لأنه ما رح يأثر أصلًا على الفيديو الحقيقي (عنصر Android منفصل تحت
+     WebView، مش محتوى WebView نفسه يلي الـCSS بيتحكم فيه).  */
+  .bp_video{flex:1;min-height:0;position:relative;background:transparent}
+  .bp_badge{position:absolute;top:16px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,.72);
+    color:#fff;padding:7px 16px;border-radius:20px;font-size:13px;font-weight:600;z-index:2}
+  .bp_info{padding-block:14px 10px}
+  .bp_name{font-size:18px;font-weight:800;color:#fff}
+  .bp_actions{display:flex;gap:10px;flex-wrap:wrap}
+  .bp_act{padding:9px 16px;border-radius:18px;background:var(--pill);color:var(--txt);font-size:13px;
+    font-weight:700;cursor:pointer}
   .gcard{cursor:pointer}
   /* بوسترات الأفلام/المسلسلات داخل Browse: نفس نسبة 2:3 + CenterCrop */
   .gcard .gposter{width:100%;aspect-ratio:2/3;border-radius:11px;box-shadow:0 7px 20px rgba(0,0,0,.5);
@@ -1381,6 +1419,7 @@ function detailActions(item){
 // حقيقية مفيدة: السنة، النوع، الحلقات...).
 function openItem(it){
   if(!it) return;
+  stopLivePreview(); // لازم نوقف أي معاينة حية شغالة جوا شاشة Browse قبل ما نفتح العنصر بملء الشاشة أو صفحة تفاصيل
   if(it.kind==='live') openLiveOverlay(it);
   else openDetail(it);
 }
@@ -2121,6 +2160,7 @@ function buildBrowseCatList(){
 // هاي التصنيفات فقط (طلب صريح من المستخدم لقسم Sport تحديدًا). بدونها، نفس
 // السلوك القديم تمامًا.
 function openBrowse(type, categoryIds, title, catFilterIds){
+  stopLivePreview(); // احتياط: لو كانت معاينة لايف شغالة من فتحة Browse سابقة
   screen='browse';
   const hasFilter = Array.isArray(catFilterIds) && catFilterIds.length>0;
   // القائمة الجانبية للتصنيفات تظهر لما ندخل قسم كامل بدون تصفية جاهزة
@@ -2145,12 +2185,30 @@ function openBrowse(type, categoryIds, title, catFilterIds){
   startBrowseData();
 }
 function closeBrowse(){
+  stopLivePreview();
   screen='home'; $('browse').classList.add('off'); focusNav();
 }
 function setBrowseStatus(msg){ const el=$('browse_status'); if(el) el.textContent=msg||''; }
 function renderBrowseShell(){
+  const isLiveList = BROWSE.type==='live';
   const guideBtn = BROWSE.type==='live' ? `<div class="browse_guide_btn" id="browse_guide_btn">Guide</div>` : '';
   const catsHtml = BROWSE.showCats ? `<div class="browse_cats" id="browse_cats"></div>` : '';
+  // طلب صريح من المستخدم: قسمي Live/Sport يطلعوا بقائمة نصية + معاينة فيديو
+  // حقيقية شغالة بدل شبكة شعارات ثابتة (راجع التعليق فوق .browse_livesplit
+  // بالـCSS للسبب الكامل). الأفلام/المسلسلات تضل بشبكة البوسترات العادية.
+  const mainHtml = isLiveList
+    ? `<div class="browse_livesplit">
+        <div class="browse_chanlist_wrap" id="browse_chanlist_wrap"><div class="browse_chanlist" id="browse_chanlist"></div></div>
+        <div class="browse_preview" id="browse_preview">
+          <div class="bp_video" id="bp_video"><div class="bp_badge" id="bp_badge" style="display:none"></div></div>
+          <div class="bp_info"><div class="bp_name" id="bp_name"></div></div>
+          <div class="bp_actions">
+            <div class="bp_act" id="bp_act_full">⤢ Full screen</div>
+            <div class="bp_act" id="bp_act_fav">☆ Add to Favorite</div>
+          </div>
+        </div>
+      </div>`
+    : `<div class="browse_scroll"><div class="browse_grid" id="browse_grid"></div></div>`;
   $('browse').innerHTML = `
     <div class="browse_body${BROWSE.showCats?' with_cats':''}">
       ${catsHtml}
@@ -2161,7 +2219,7 @@ function renderBrowseShell(){
           ${guideBtn}
         </div>
         <div class="browse_status" id="browse_status"></div>
-        <div class="browse_scroll"><div class="browse_grid" id="browse_grid"></div></div>
+        ${mainHtml}
       </div>
     </div>`;
   if(BROWSE.showCats) renderBrowseCatsList();
@@ -2172,7 +2230,13 @@ function renderBrowseShell(){
     const val=e.target.value;
     renderBrowseShell._t=setTimeout(()=>{ BROWSE.search=val; BROWSE.idx=0; loadBrowsePage(true); }, 300);
   });
-  const gb=$('browse_guide_btn'); if(gb) gb.addEventListener('click', openEpgGridFromBrowse);
+  const gb=$('browse_guide_btn'); if(gb) gb.addEventListener('click', ()=>{ stopLivePreview(); openEpgGridFromBrowse(); });
+  if(isLiveList){
+    const fullBtn=$('bp_act_full');
+    if(fullBtn) fullBtn.addEventListener('click', ()=>{ const it=BROWSE.items[BROWSE.idx]; if(it) openItem(it); });
+    const favBtn=$('bp_act_fav');
+    if(favBtn) favBtn.addEventListener('click', ()=>{ const it=BROWSE.items[BROWSE.idx]; if(it){ FavStore.toggle(it.id); renderLivePreviewInfo(); } });
+  }
   focusBrowse();
 }
 function renderBrowseCatsList(){
@@ -2261,8 +2325,14 @@ function loadBrowsePage(reset){
   BROWSE.items = reset ? page : BROWSE.items.concat(page);
   BROWSE.offset += page.length;
   // إعادة بناء كاملة فقط أول تحميل/بحث جديد؛ التحميل الكسول اللاحق تحديث
-  // جزئي (البطاقات الجديدة فقط) — راجع التعليق فوق appendBrowseGridCards
-  if(reset) renderBrowseGrid(); else appendBrowseGridCards(page, prevLen);
+  // جزئي (البطاقات الجديدة فقط) — راجع التعليق فوق appendBrowseGridCards.
+  // Live/Sport: قائمة نصية (renderBrowseChanList/appendBrowseChanListRows)
+  // بدل شبكة الشعارات — راجع renderBrowseShell.
+  if(BROWSE.type==='live'){
+    if(reset) renderBrowseChanList(); else appendBrowseChanListRows(page, prevLen);
+  } else {
+    if(reset) renderBrowseGrid(); else appendBrowseGridCards(page, prevLen);
+  }
   if(!BROWSE.importing){
     const shown = BROWSE.search
       ? nativeCatalogCount(BROWSE.type, BROWSE.categoryIds, BROWSE.search)
@@ -2345,6 +2415,143 @@ function applyEpgToGridCards(){
     }
   });
 }
+
+// يملأ سطر "البرنامج الحالي" لكل صف قناة ظاهر حاليًا بالقائمة (نفس مبدأ
+// applyEpgToGridCards تمامًا، بس بدون شريط تقدّم — القائمة النصية أضيق من
+// البطاقة وما إلها مساحة كافية إله، والمعاينة الحية جنبها كافية لمعرفة
+// التفاصيل الكاملة لحظة التركيز على القناة)
+function applyEpgToChanListRows(){
+  const els = Array.from(document.querySelectorAll('#browse_chanlist .ch_epg[data-epg-ch]'));
+  if(!els.length) return;
+  const ids = els.map(e=>e.dataset.epgCh).filter(Boolean);
+  const map = EpgStore.nowNextBatch(ids);
+  els.forEach(el=>{
+    const ch=el.dataset.epgCh; const info=map[ch];
+    if(!info || !info.current){ el.textContent='No EPG available'; el.classList.add('none'); return; }
+    el.classList.remove('none');
+    el.textContent = info.current.title;
+  });
+}
+
+// ---------------- قسمي Live/Sport: قائمة القنوات (بديل شبكة الشعارات) ----------------
+// نفس مبدأ renderBrowseGrid/appendBrowseGridCards (إعادة بناء كاملة فقط أول
+// تحميل/بحث، تحديث جزئي بعدها)، بس صف نصي بسيط (أيقونة صغيرة + اسم) بدل
+// بطاقة شعار كبيرة — راجع renderBrowseShell/CSS .browse_livesplit للسبب.
+function renderBrowseChanList(){
+  const list=$('browse_chanlist'); if(!list) return;
+  list.innerHTML='';
+  if(!BROWSE.importing && !BROWSE.items.length){
+    const msg = BROWSE.search ? 'No results for "'+BROWSE.search+'"' : 'No channels found on this server for this section';
+    list.innerHTML = '<div class="browse_empty">'+msg+'</div>';
+    stopLivePreview();
+    return;
+  }
+  appendBrowseChanListRows(BROWSE.items, 0);
+}
+function appendBrowseChanListRows(items, startIndex){
+  const list=$('browse_chanlist'); if(!list) return;
+  const frag=document.createDocumentFragment();
+  items.forEach((it,offset)=>{
+    const i=startIndex+offset;
+    const row=document.createElement('div'); row.className='ch_row'; row.dataset.i=i;
+    const epgHtml = `<div class="ch_epg none" data-epg-ch="${it.epgChannelId||''}">—</div>`;
+    row.innerHTML = `<div class="ch_icon" ${lazyBgAttrs(it)}></div><div class="ch_info"><div class="ch_name" dir="${isRtlText(it.name)?'rtl':'ltr'}">${it.name}</div>${epgHtml}</div>`;
+    // ضغطة/لمسة على صف تركّز وتشغّل معاينته (زي التنقّل بالريموت)، بس ما
+    // تفتح الشاشة الكاملة مباشرة — هيك زر "Full screen" إله معنى حقيقي،
+    // عكس شبكة الأفلام/المسلسلات يلي الضغط فيها يفتح العنصر فورًا
+    row.addEventListener('click', ()=>{ BROWSE.idx=i; BROWSE.zone='grid'; focusBrowse(); });
+    frag.appendChild(row);
+  });
+  list.appendChild(frag);
+  LazyImg.mount(list);
+  applyEpgToChanListRows();
+  focusBrowse();
+  // لازم استدعاء صريح هون كمان (مش بس جوا focusBrowse): أول تحميل للقسم
+  // البؤرة (zone) لسا 'cats' أو 'search' عادةً، فمعاينة الفرع الحي جوا
+  // focusBrowse ما يُستدعى بعد — بس المستخدم طلب صراحةً إنه القناة تشتغل
+  // فورًا لحظة ما تفتح القسم، مش لازم تنزل بالقائمة يدويًا الأول.
+  scheduleLivePreview();
+}
+
+// ---------------- معاينة فيديو حية (Live Preview) ----------------
+// تشغّل القناة المركّز عليها فعليًا (نفس محرك اللايف بالضبط: Native.
+// startPlayback/stopPlayback — ExoPlayer) جوا مستطيل صغير بدل ملء الشاشة.
+// مهلة استقرار (debounce) 350ms قبل أي تشغيل فعلي، عشان المرور السريع بين
+// قنوات كتير (ضغط مطوّل فوق/تحت) ما يطلق عشرات طلبات تشغيل متتالية على
+// سيرفر المستخدم — نفس مبدأ maybeLoadBrowseMore/scheduleBrowseCatApply.
+const LIVE_PREVIEW = { item:null, state:'idle', errorMsg:null, bufferTimer:null };
+let _livePreviewTimer=null, _livePreviewGen=0;
+function scheduleLivePreview(){
+  if(BROWSE.type!=='live') return;
+  const it=BROWSE.items[BROWSE.idx];
+  clearTimeout(_livePreviewTimer);
+  if(!it){ stopLivePreview(); return; }
+  if(LIVE_PREVIEW.item && LIVE_PREVIEW.item.id===it.id) return; // نفس القناة الشغالة أصلًا، ما في داعي نعيد التشغيل
+  const myGen=++_livePreviewGen, myId=it.id;
+  _livePreviewTimer=setTimeout(()=>{
+    if(myGen!==_livePreviewGen) return; // المستخدم تحرّك مرة ثانية قبل ما يستقر
+    if(screen!=='browse' || BROWSE.type!=='live') return;
+    const cur=BROWSE.items[BROWSE.idx];
+    if(!cur || cur.id!==myId) return;
+    startLivePreview(cur);
+  }, 350);
+}
+function startLivePreview(item){
+  clearBufferTimeout(LIVE_PREVIEW);
+  const creds=CredsStore.load();
+  const url=buildStreamUrl(creds, item.xtream);
+  LIVE_PREVIEW.item=item; LIVE_PREVIEW.state='buffering'; LIVE_PREVIEW.errorMsg=null;
+  renderLivePreviewInfo();
+  syncLivePreviewRect();
+  try{
+    if(window.Native && window.Native.startPlayback){
+      window.Native.startPlayback(url);
+      armBufferTimeout(LIVE_PREVIEW, ()=>{
+        LIVE_PREVIEW.state='error';
+        LIVE_PREVIEW.errorMsg='Connection is slow or the server is not responding — check your internet or subscription';
+        renderLivePreviewInfo();
+      });
+    } else {
+      LIVE_PREVIEW.state='nopreview'; renderLivePreviewInfo();
+    }
+  }catch(e){ LIVE_PREVIEW.state='error'; LIVE_PREVIEW.errorMsg=String(e); renderLivePreviewInfo(); }
+}
+function stopLivePreview(){
+  clearTimeout(_livePreviewTimer); _livePreviewGen++;
+  clearBufferTimeout(LIVE_PREVIEW);
+  if(LIVE_PREVIEW.item){
+    try{ if(window.Native && window.Native.stopPlayback) window.Native.stopPlayback(); }catch(e){}
+  }
+  try{ if(window.Native && window.Native.exitLivePreviewMode) window.Native.exitLivePreviewMode(); }catch(e){}
+  LIVE_PREVIEW.item=null; LIVE_PREVIEW.state='idle'; LIVE_PREVIEW.errorMsg=null;
+}
+function renderLivePreviewInfo(){
+  const nameEl=$('bp_name'), badgeEl=$('bp_badge'), favBtn=$('bp_act_fav');
+  const it=LIVE_PREVIEW.item;
+  if(nameEl) nameEl.textContent = it ? it.name : '';
+  if(favBtn && it) favBtn.textContent = FavStore.has(it.id) ? '★ Favorited' : '☆ Add to Favorite';
+  if(badgeEl){
+    if(LIVE_PREVIEW.state==='buffering'){ badgeEl.textContent='Buffering…'; badgeEl.style.display=''; }
+    else if(LIVE_PREVIEW.state==='error'){ badgeEl.textContent='⚠ '+(LIVE_PREVIEW.errorMsg||'Playback error'); badgeEl.style.display=''; }
+    else if(LIVE_PREVIEW.state==='nopreview'){ badgeEl.textContent='Preview mode — native player bridge not available here'; badgeEl.style.display=''; }
+    else { badgeEl.style.display='none'; }
+  }
+}
+// بيحسب مستطيل #bp_video الحقيقي على الشاشة (getBoundingClientRect — يراعي
+// RTL/LTR ومقاس الشاشة الفعلي تلقائيًا، بدون أي افتراض حجم ثابت بالـKotlin)
+// ويبعته لـNative حتى يحط الفيديو الحقيقي بالضبط بهاد المكان، مش ملء الشاشة.
+function syncLivePreviewRect(){
+  const el=$('bp_video'); if(!el) return;
+  const r=el.getBoundingClientRect();
+  if(r.width<=0 || r.height<=0) return;
+  const dpr=window.devicePixelRatio||1;
+  try{
+    if(window.Native && window.Native.setLivePreviewRect){
+      window.Native.setLivePreviewRect(Math.round(r.left*dpr), Math.round(r.top*dpr), Math.round(r.width*dpr), Math.round(r.height*dpr));
+    }
+  }catch(e){}
+}
+
 function focusBrowse(){
   clearFoc();
   if(BROWSE.zone==='cats'){
@@ -2353,6 +2560,12 @@ function focusBrowse(){
     return;
   }
   if(BROWSE.zone==='search'){ const el=$('browse_search_input'); if(el) el.classList.add('foc'); return; }
+  if(BROWSE.type==='live'){
+    const els=Array.from(document.querySelectorAll('#browse_chanlist .ch_row'));
+    const el=els[BROWSE.idx]; if(el){ el.classList.add('foc'); el.scrollIntoView({block:'nearest'}); }
+    scheduleLivePreview();
+    return;
+  }
   const els=Array.from(document.querySelectorAll('#browse_grid .gcard'));
   const el=els[BROWSE.idx]; if(el){ el.classList.add('foc'); el.scrollIntoView({block:'nearest'}); }
 }
@@ -2389,7 +2602,11 @@ function handleBrowseKey(e,K){
     else if(K.K_OK){ browseEnterSearchEdit(); }
     return;
   }
-  const cols=BROWSE_COLS;
+  // بقسمي Live/Sport القائمة عمود واحد (ch_row)، مش شبكة 4 أعمدة — إعادة
+  // استخدام نفس حساب التنقّل بعمود=1 كافي ويبسّط الكود بدل منطق منفصل.
+  // K_LEFT بهاد الوضع بيوقع دايمًا بفرع "cats" (idx%1 دايمًا صفر) وK_RIGHT
+  // بيتقدّم زي K_DOWN — تأثير جانبي غير ضار، منطقي أصلًا بقائمة عمود واحد.
+  const cols=BROWSE.type==='live' ? 1 : BROWSE_COLS;
   if(K.K_UP){
     if(BROWSE.idx<cols){ BROWSE.zone='search'; focusBrowse(); }
     else { BROWSE.idx-=cols; focusBrowse(); }
@@ -2809,6 +3026,13 @@ window.onPlayerState = function(state, errorMsg, posMs, durMs, diag){
     PLAYER.posMs=posMs||0; PLAYER.durMs=durMs||0;
     if(diag) PLAYER.diag=diag;
     if(changed){ renderPlayer(); showPlayerUi(); } else updatePlayerProgress();
+  } else if(screen==='browse' && BROWSE.type==='live'){
+    // نفس محرّك ExoPlayer يلي يشتغل بـopenLiveOverlay تمامًا، بس هون التكات
+    // بتوجّه لحالة LIVE_PREVIEW (مستطيل صغير) مش LIVEOVERLAY (ملء الشاشة)
+    if(state && state!=='buffering') clearBufferTimeout(LIVE_PREVIEW);
+    const changed = !!state && state!==LIVE_PREVIEW.state;
+    if(state){ LIVE_PREVIEW.state=state; LIVE_PREVIEW.errorMsg=errorMsg; }
+    if(changed) renderLivePreviewInfo();
   }
 };
 

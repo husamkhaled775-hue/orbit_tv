@@ -1137,6 +1137,37 @@ class MainActivity : Activity() {
             }
         }
 
+        // ---------------- معاينة فيديو حية بمستطيل صغير جوا قسمي Live/Sport
+        // (استبدال شبكة الشعارات بناءً على طلب صريح من المستخدم) ----------------
+        // نفس playerView/ExoPlayer بالضبط (startPlayback/stopPlayback فوق)، الفرق
+        // الوحيد هون إحنا بس عم نغيّر مقاس/مكان الـview نفسه بدل ملء الشاشة.
+        // المستطيل الحقيقي محسوب بجافاسكربت (index.html: syncLivePreviewRect
+        // عبر getBoundingClientRect على #bp_video) مش بقيمة ثابتة هون، لأنه
+        // الواجهة بتدعم RTL/LTR قابل للتبديل (قد ينعكس مكان القائمة/المعاينة)
+        // وأحجام شاشات/كثافات مختلفة — حساب JS وقت التشغيل الوحيد الصحيح دايمًا.
+        @JavascriptInterface
+        fun setLivePreviewRect(leftPx: Int, topPx: Int, widthPx: Int, heightPx: Int) {
+            runOnUiThread {
+                try {
+                    if (widthPx <= 0 || heightPx <= 0) return@runOnUiThread
+                    val lp = FrameLayout.LayoutParams(widthPx, heightPx, Gravity.TOP or Gravity.START)
+                    lp.leftMargin = leftPx
+                    lp.topMargin = topPx
+                    playerView.layoutParams = lp
+                } catch (ignored: Throwable) { }
+            }
+        }
+        @JavascriptInterface
+        fun exitLivePreviewMode() {
+            runOnUiThread {
+                try {
+                    playerView.layoutParams = FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT, Gravity.CENTER
+                    )
+                } catch (ignored: Throwable) { }
+            }
+        }
+
         // ---------------- مشغّل VLC المدمج (أفلام/مسلسلات — المرحلة الأولى)
         // ----------------
         // اسم جديد (startPlaybackVlc/stopPlaybackVlc) بدل التعديل على
