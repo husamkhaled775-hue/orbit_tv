@@ -173,6 +173,15 @@ class MainActivity : Activity() {
     private var vlcLastRawProbeKBps: Float = -1f
     private var vlcLastRawProbeBytes: Long = -1L
     private var vlcLastRawProbeMs: Long = -1L
+    // rawKBps=1286 (512 كيلوبايت وصلت خلال 398ms فقط) يثبت إن خط الإنترنت/
+    // السيرفر سريع، مش هو سبب الـbufferMs (كان 2728ms بنفس اللحظة). يعني
+    // التأخير فعليًا داخل جهاز التلفزيون نفسه (مش الشبكة) — إما بمرحلة تحليل
+    // الملف قبل ما يجهز مخرج الفيديو، أو بمرحلة تهيئة فك التشفير (decoder)
+    // بعد ما يجهز. حدث Vout من libVLC (جاهزية مخرج الفيديو/الـdecoder) بيفصل
+    // هاد الوقت لجزءين حقيقيين بدل ما نخمن.
+    private var vlcFirstVoutAtMs: Long = 0L
+    private var vlcLastPreVoutMs: Long = -1L
+    private var vlcLastPostVoutMs: Long = -1L
 
     private fun runRawHttpProbe(url: String) {
         Thread {
@@ -417,6 +426,10 @@ class MainActivity : Activity() {
                         }
                         vlcPlaybackStartedAtMs = 0L // ما نحسب أي Playing تاني (Resume بعد Pause) كأنه بداية جديدة
                         vlcFirstBufferingAtMs = 0L
+                        if (vlcFirstVoutAtMs > 0L) {
+                            vlcLastPostVoutMs = now - vlcFirstVoutAtMs
+                        }
+                        vlcFirstVoutAtMs = 0L
                         try {
                             val statsObj = mp.media?.getStats()
                             if (statsObj != null) {
@@ -436,6 +449,13 @@ class MainActivity : Activity() {
                         vlcFirstBufferingAtMs = System.currentTimeMillis()
                     }
                     notifyVlcPlayerState("buffering", null)
+                }
+                VlcMediaPlayer.Event.Vout -> {
+                    if (vlcFirstVoutAtMs == 0L && vlcPlaybackStartedAtMs > 0L) {
+                        val now = System.currentTimeMillis()
+                        vlcFirstVoutAtMs = now
+                        vlcLastPreVoutMs = now - vlcPlaybackStartedAtMs
+                    }
                 }
                 VlcMediaPlayer.Event.Stopped -> { stopVlcStatsPoll(); stopVlcPosTicker(); notifyVlcPlayerState("idle", null) }
                 VlcMediaPlayer.Event.EndReached -> { stopVlcStatsPoll(); stopVlcPosTicker(); notifyVlcPlayerState("ended", null) }
@@ -526,7 +546,8 @@ class MainActivity : Activity() {
             val statsPart = if (vlcLastInputKbps >= 0f) " inputKbps=${vlcLastInputKbps.toInt()} demuxKbps=${vlcLastDemuxKbps.toInt()} readKB=$vlcLastReadKB" else ""
             val tracePart = if (vlcReadTrace.isNotEmpty()) " trace500ms=" + vlcReadTrace.joinToString(",") else ""
             val rawPart = if (vlcLastRawProbeKBps >= 0f) " rawKBps=${vlcLastRawProbeKBps.toInt()} rawBytes=$vlcLastRawProbeBytes rawMs=$vlcLastRawProbeMs" else ""
-            "engine=vlc attached=$vt playing=${mp?.isPlaying ?: false}$startupPart$splitPart$statsPart$tracePart$rawPart"
+            val voutPart = if (vlcLastPreVoutMs >= 0 && vlcLastPostVoutMs >= 0) " preVoutMs=$vlcLastPreVoutMs postVoutMs=$vlcLastPostVoutMs" else ""
+            "engine=vlc attached=$vt playing=${mp?.isPlaying ?: false}$startupPart$splitPart$statsPart$tracePart$rawPart$voutPart"
         } catch (e: Exception) { "vlc diag error: " + (e.message ?: "") }
     }
 
@@ -1169,6 +1190,9 @@ class MainActivity : Activity() {
                     vlcLastRawProbeKBps = -1f
                     vlcLastRawProbeBytes = -1L
                     vlcLastRawProbeMs = -1L
+                    vlcFirstVoutAtMs = 0L
+                    vlcLastPreVoutMs = -1L
+                    vlcLastPostVoutMs = -1L
                     mp.play()
                     startVlcStatsPoll()
                     runRawHttpProbe(url)
