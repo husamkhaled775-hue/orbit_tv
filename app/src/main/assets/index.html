@@ -8,6 +8,7 @@
   :root{
     --bg:#0b0c10; --txt:#fff; --txt-dim:rgba(255,255,255,.6);
     --accent:#ff5a1f; --accent2:#ffb27a; --pill:rgba(255,255,255,.08);
+    --bg-image:none;
     /* شعار "ALARRAB 8K" وصورة الديكور الجانبية (صندوق الجهاز + مباريات/أفلام)
        مدمجين كـdata URI (WebP) مباشرة هون — نفس أسلوب "ملف واحد" المتّبع
        بالمشروع كامل، بدون الحاجة لمجلد assets فرعي أو مسارات ملفات إضافية.
@@ -45,7 +46,8 @@
      رح تنتشر للكانفاس تلقائيًا، فلما تصير شفافة وقت التشغيل، الكانفاس
      كله بيصير شفاف فعليًا وبيبين الفيديو الحقيقي تحته أخيرًا. */
   html{margin:0;padding:0;width:100%;height:100%;overflow:hidden}
-  body{margin:0;padding:0;width:100%;height:100%;background:var(--bg);color:var(--txt);
+  body{margin:0;padding:0;width:100%;height:100%;background-color:var(--bg);background-image:var(--bg-image);
+    background-size:cover;background-attachment:fixed;background-repeat:no-repeat;color:var(--txt);
     font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overflow:hidden;
     -webkit-tap-highlight-color:transparent}
 
@@ -942,7 +944,7 @@ const SettingsStore = {
       ],
       profiles:[{id:'p1',name:'Profile 1'}], activeProfile:'p1',
       pin:'', pinLockEnabled:false, skipIntro:false,
-      theme:'slate', accentPreset:'ember', dir:'ltr',
+      theme:'slate', accentPreset:'ember', dir:'ltr', bgTheme:'none',
       epgOffsetMinutes:0
     };
   },
@@ -1015,6 +1017,24 @@ const ACCENT_PRESETS = [
   {id:'gold',   name:'Winter Gold', a:'#e0b33c', a2:'#f6dda0'}
 ];
 function accentPresetById(id){ return ACCENT_PRESETS.find(p=>p.id===id) || ACCENT_PRESETS[0]; }
+
+// خلفيات "متموّجة" ملوّنة للإعدادات — طلب صريح من المستخدم ("ثيمات للخلفيات،
+// كل الألوان، مموّجة، بوضوح 4K"). بدل صورة/wallpaper مرفوعة كملف (وزن أكبر
+// وبتضل محدودة الدقة)، كل خلفية هون عبارة عن طبقات radial-gradient متراكبة
+// بألوان مختلفة فوق لون أساسي غامق — نفس أسلوب "mesh gradient" المستخدم
+// بخلفيات iOS/macOS الديناميكية. ميزتها إنها متجهية (vector) مش بكسلات،
+// فبتطلع حادة وواضحة تمامًا ("4K") على أي حجم شاشة بدون أي تمديد أو تشويش،
+// ووزنها على التطبيق صفر تقريبًا (مجرد نص CSS، ولا صورة واحدة إضافية).
+const BG_PRESETS = [
+  {id:'none',    name:'Solid (no pattern)', swatch:'linear-gradient(135deg,#0b0c10,#1b1e2b)', css:'none'},
+  {id:'aurora',  name:'Aurora',   swatch:'linear-gradient(135deg,#35c76a,#2f9bff,#9b5cff)', css:'radial-gradient(ellipse 60% 50% at 15% 20%, rgba(53,199,106,.30), transparent 60%), radial-gradient(ellipse 55% 45% at 85% 15%, rgba(47,155,255,.28), transparent 60%), radial-gradient(ellipse 65% 55% at 50% 95%, rgba(155,92,255,.26), transparent 65%)'},
+  {id:'sunset',  name:'Sunset',   swatch:'linear-gradient(135deg,#ff5a1f,#ff3b5c,#e0b33c)', css:'radial-gradient(ellipse 60% 50% at 10% 15%, rgba(255,90,31,.32), transparent 60%), radial-gradient(ellipse 55% 50% at 90% 25%, rgba(255,59,92,.28), transparent 60%), radial-gradient(ellipse 65% 55% at 50% 100%, rgba(224,179,60,.24), transparent 65%)'},
+  {id:'ocean',   name:'Deep Ocean', swatch:'linear-gradient(135deg,#2f9bff,#35c76a,#1f3c78)', css:'radial-gradient(ellipse 60% 50% at 10% 10%, rgba(47,155,255,.30), transparent 60%), radial-gradient(ellipse 55% 45% at 90% 30%, rgba(53,199,106,.22), transparent 60%), radial-gradient(ellipse 70% 55% at 50% 100%, rgba(31,60,120,.35), transparent 65%)'},
+  {id:'cosmic',  name:'Cosmic Purple', swatch:'linear-gradient(135deg,#9b5cff,#ff3b5c,#2f9bff)', css:'radial-gradient(ellipse 60% 50% at 15% 10%, rgba(155,92,255,.32), transparent 60%), radial-gradient(ellipse 55% 45% at 90% 20%, rgba(255,59,92,.22), transparent 60%), radial-gradient(ellipse 70% 60% at 50% 100%, rgba(47,155,255,.24), transparent 65%)'},
+  {id:'ember',   name:'Ember Glow', swatch:'linear-gradient(135deg,#ff5a1f,#e0b33c,#ff3b5c)', css:'radial-gradient(ellipse 60% 50% at 20% 15%, rgba(255,90,31,.34), transparent 60%), radial-gradient(ellipse 55% 45% at 85% 30%, rgba(224,179,60,.26), transparent 60%), radial-gradient(ellipse 65% 55% at 50% 100%, rgba(255,59,92,.22), transparent 65%)'},
+  {id:'emerald', name:'Emerald',  swatch:'linear-gradient(135deg,#35c76a,#2f9bff,#e0b33c)', css:'radial-gradient(ellipse 60% 50% at 15% 15%, rgba(53,199,106,.34), transparent 60%), radial-gradient(ellipse 55% 45% at 90% 25%, rgba(47,155,255,.20), transparent 60%), radial-gradient(ellipse 65% 55% at 50% 100%, rgba(224,179,60,.18), transparent 65%)'}
+];
+function bgPresetById(id){ return BG_PRESETS.find(p=>p.id===id) || BG_PRESETS[0]; }
 function applyAppearanceFromSettings(){
   const s = SettingsStore.load();
   const root = document.documentElement;
@@ -1023,6 +1043,7 @@ function applyAppearanceFromSettings(){
   root.style.setProperty('--accent', preset.a);
   root.style.setProperty('--accent2', preset.a2);
   root.setAttribute('dir', s.dir==='rtl' ? 'rtl' : 'ltr');
+  root.style.setProperty('--bg-image', bgPresetById(s.bgTheme).css);
 }
 
 function renderSetSide(){
@@ -1362,6 +1383,12 @@ function renderAppearanceSettings(){
     `<span class="subcolor" style="background:${preset.a};border-color:${preset.a}"></span>${preset.name}`,
     ()=>{ const i=(ACCENT_PRESETS.findIndex(p=>p.id===s.accentPreset)+1)%ACCENT_PRESETS.length; SettingsStore.set({accentPreset:ACCENT_PRESETS[i].id}); applyAppearanceFromSettings(); renderSetContent(); focusSetContent(); },
     (dir)=>{ let i=ACCENT_PRESETS.findIndex(p=>p.id===s.accentPreset)+dir; if(i<0)i=ACCENT_PRESETS.length-1; if(i>=ACCENT_PRESETS.length)i=0; SettingsStore.set({accentPreset:ACCENT_PRESETS[i].id}); applyAppearanceFromSettings(); renderSetContent(); focusSetContent(); }
+  ));
+  const bgPreset = bgPresetById(s.bgTheme);
+  wrap.appendChild(srow('Background theme', 'Colorful wavy wallpaper behind the app — rendered sharp at any screen size',
+    `<span class="subcolor" style="background:${bgPreset.swatch};border-color:var(--accent)"></span>${bgPreset.name}`,
+    ()=>{ const i=(BG_PRESETS.findIndex(p=>p.id===s.bgTheme)+1)%BG_PRESETS.length; SettingsStore.set({bgTheme:BG_PRESETS[i].id}); applyAppearanceFromSettings(); renderSetContent(); focusSetContent(); },
+    (dir)=>{ let i=BG_PRESETS.findIndex(p=>p.id===s.bgTheme)+dir; if(i<0)i=BG_PRESETS.length-1; if(i>=BG_PRESETS.length)i=0; SettingsStore.set({bgTheme:BG_PRESETS[i].id}); applyAppearanceFromSettings(); renderSetContent(); focusSetContent(); }
   ));
   wrap.appendChild(srow('Text direction', 'Right-to-left layout for Arabic and other RTL languages',
     s.dir==='rtl'?'RTL (right-to-left)':'LTR (left-to-right)',
@@ -2583,17 +2610,14 @@ function renderLivePreviewInfo(){
   if(nameEl) nameEl.textContent = it ? it.name : '';
   if(favBtn && it) favBtn.textContent = FavStore.has(it.id) ? '★ Favorited' : '☆ Add to Favorite';
   if(badgeEl){
-    // سطر تشخيصي مؤقت (LIVE_PREVIEW.diag، من buildDiagString بـMainActivity.kt
-    // عبر window.onPlayerState) — المستخدم بلّغ "صوت بدون صورة بكل القنوات"
-    // بمعاينة اللايف تحديدًا، بينما نفس المحرك (ExoPlayer) شغّال طبيعي
-    // بالشاشة الكاملة. بنحتاج حقيقة "هل الفيديو تفكّك فعليًا لأبعاد حقيقية
-    // (video=WxH) أو لا" بدل ما نخمّن أعمى بعد كل تجربة على جهاز حقيقي ما
-    // نقدر نوصله مباشرة. سطر مؤقت للتشخيص، رح يتشال أول ما نحسم السبب.
-    const diagSuffix = LIVE_PREVIEW.diag ? ' ['+LIVE_PREVIEW.diag+']' : '';
-    if(LIVE_PREVIEW.state==='buffering'){ badgeEl.textContent='Buffering…'+diagSuffix; badgeEl.style.display=''; }
-    else if(LIVE_PREVIEW.state==='error'){ badgeEl.textContent='⚠ '+(LIVE_PREVIEW.errorMsg||'Playback error')+diagSuffix; badgeEl.style.display=''; }
+    // كان في سطر تشخيصي مؤقت هون (LIVE_PREVIEW.diag) استخدمناه لحل مشكلة
+    // حجم الفيديو بمعاينة اللايف — انحلت المشكلة، فشلنا عرضه عن الشاشة
+    // (بنفس الطريقة يلي PLAYER.diag انشال فيها قبل). LIVE_PREVIEW.diag
+    // نفسه ضل موجود بالكود (بيوصل من buildDiagString بـMainActivity.kt)
+    // لو احتجناه للتشخيص مرة ثانية بالمستقبل.
+    if(LIVE_PREVIEW.state==='buffering'){ badgeEl.textContent='Buffering…'; badgeEl.style.display=''; }
+    else if(LIVE_PREVIEW.state==='error'){ badgeEl.textContent='⚠ '+(LIVE_PREVIEW.errorMsg||'Playback error'); badgeEl.style.display=''; }
     else if(LIVE_PREVIEW.state==='nopreview'){ badgeEl.textContent='Preview mode — native player bridge not available here'; badgeEl.style.display=''; }
-    else if(LIVE_PREVIEW.diag){ badgeEl.textContent=diagSuffix.trim(); badgeEl.style.display=''; }
     else { badgeEl.style.display='none'; }
   }
 }
