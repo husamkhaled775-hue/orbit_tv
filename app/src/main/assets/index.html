@@ -366,7 +366,8 @@
      الحقيقي الشغال مش الشعار. بتستبدل شبكة الصور بالكامل لقسمي Live/Sport
      فقط؛ الأفلام والمسلسلات تضل بشبكة البوسترات العادية متل ما هي. */
   .browse_livesplit{flex:1;min-height:0;display:flex}
-  .browse_chanlist_wrap{width:420px;flex-shrink:0;overflow-y:auto;padding-inline:104px 20px;padding-block:0 40px}
+  /* عرض ثابت بالبكسل كان يلتهم معظم الشاشة على بعض الأجهزة (مثال فعلي: شاشة 1920x1080 حقيقية لكن نافذة CSS أضيق مما افترضنا، فصار 420px يأكل العرض كله ويضغط المعاينة لتصير 18.75% بس). الحل: عرض نسبي مع حدود دنيا وعليا بدل رقم ثابت. */
+  .browse_chanlist_wrap{width:30%;min-width:240px;max-width:420px;flex-shrink:0;overflow-y:auto;padding-inline:104px 20px;padding-block:0 40px}
   .browse_body.with_cats .browse_chanlist_wrap{padding-inline-start:28px}
   .browse_chanlist{display:flex;flex-direction:column;gap:3px}
   .ch_row{display:flex;align-items:center;gap:12px;padding:9px 14px;border-radius:10px;cursor:pointer}
