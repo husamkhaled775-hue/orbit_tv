@@ -96,8 +96,6 @@
     filter:blur(28px) brightness(.5);transform:scale(1.08)}
   #hero .hbg_fg{position:absolute;inset:0;background-size:contain;background-position:center;
     background-repeat:no-repeat}
-  #hero .hbg.hbg_fallback{background-image:linear-gradient(135deg,#232637,#0b0c10);
-    background-size:cover;background-position:center}
   #hero .hgrad{position:absolute;inset:0;
     background:linear-gradient(0deg,var(--bg) 0%,rgba(11,12,16,.2) 55%,rgba(11,12,16,.55) 100%),
     linear-gradient(90deg,rgba(11,12,16,.85) 0%,rgba(11,12,16,.25) 45%,transparent 75%)}
@@ -472,7 +470,6 @@
   .epg_head{padding-block:24px 14px;padding-inline:104px 40px;font-size:22px;font-weight:800;flex-shrink:0}
   .epg_head .epg_sub{font-size:13px;font-weight:400;color:var(--txt-dim);margin-top:4px}
   .epg_body{flex:1;overflow:auto;position:relative;padding-inline:104px 40px;padding-block:0 40px}
-  .epg_now_line{position:absolute;top:0;bottom:0;width:2px;background:var(--accent);z-index:3;pointer-events:none}
   .epg_row{display:flex;align-items:stretch;height:58px;border-bottom:1px solid rgba(255,255,255,.06)}
   .epg_chan{width:160px;flex-shrink:0;display:flex;align-items:center;font-size:13.5px;font-weight:700;
     color:var(--txt-dim);padding-inline-end:10px;position:sticky;inset-inline-start:0;background:var(--bg);z-index:2}
@@ -502,7 +499,6 @@
   .lo_bar{height:5px;border-radius:3px;background:rgba(255,255,255,.15);overflow:hidden;margin-bottom:10px}
   .lo_bar .lo_fill{height:100%;background:var(--accent)}
   .lo_next{font-size:13.5px;color:var(--txt-dim)}
-  .lo_empty{font-size:14px;color:var(--txt-dim);font-style:italic}
   /* ---------------- شاشة تشغيل الأفلام/المسلسلات (VOD Player) ----------------
      نفس مبدأ #liveoverlay تمامًا: خلفية شفافة فوق الفيديو الأصلي، بس هون مع
      شريط تقدّم زمني حقيقي (Seek) لأنه مو بث مباشر */
@@ -526,7 +522,6 @@
      التشفير، الكودك) — يضل ظاهر دايمًا وقت التشغيل مهما كانت حالة الصورة
      (حتى لو الشاشة سودا تمامًا)، عشان أي تقرير/سكرين شوت جاي من المستخدم
      يعطينا حقائق دقيقة بدل ما نخمّن من فيديو مسجّل بكاميرا هاتف فقط */
-  .pl_live_badge{display:inline-block;color:#ff3d3d;font-weight:800;font-size:13px;letter-spacing:1px}
   /* وضع "ملء الشاشة" الفعلي وقت التشغيل: نخفي كل شي تاني بالصفحة (شريط
      التنقل الرئيسي/البانر/الصفوف، أو أي شاشة .off-toggle تانية كانت ظاهرة
      بالخلفية) دفعة وحدة، بدل ما نلاحق كل مسار دخول لحاله — راجع
