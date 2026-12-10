@@ -297,7 +297,10 @@
   /* ---------------- شاشة تصفّح كتالوج ضخم (أفلام/مسلسلات/مباشر/رياضة) ----------------
      صفحات صغيرة فقط تُبنى بالـDOM (Pagination/Lazy Loading) — أبدًا ما نبني
      عنصر واجهة لكل الكتالوج دفعة وحدة حتى لو وصل 300 ألف عنصر. */
-  #browse{position:fixed;inset:0;z-index:210;background:var(--bg);display:flex;flex-direction:column}
+  /* isolation:isolate هون ضروري عشان خدعة "ثقب" bp_hole تحته تشتغل: بدونها
+     mix-blend-mode:destination-out بـbp_hole ما بيوصل لخلفية #browse نفسها
+     (راجع التعليق الكامل فوق .bp_hole تحت للسبب والتفسير الكامل) */
+  #browse{position:fixed;inset:0;z-index:210;background:var(--bg);display:flex;flex-direction:column;isolation:isolate}
   #browse.off{display:none}
   .browse_body{display:flex;flex:1;min-height:0}
   .browse_content{flex:1;min-width:0;display:flex;flex-direction:column;min-height:0}
@@ -357,14 +360,24 @@
   .ch_epg{font-size:11px;color:var(--txt-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .ch_epg.none{opacity:.55;font-style:italic}
   .browse_preview{flex:1;min-width:0;padding-inline:0 40px;padding-block:0 40px;display:flex;flex-direction:column}
-  /* bp_video يضل خلفيته شفافة عمدًا — هون بالضبط المكان يلي الفيديو
-     الحقيقي (Native، ExoPlayer) بيبين من خلاله بدل شعار ثابت (راجع
-     syncLivePreviewRect/setLivePreviewRect بـMainActivity.kt: نفس أسلوب
-     #liveoverlay/#player تمامًا، بس بمستطيل أصغر مكانه بيتحدد فعليًا من
-     مكان هاد العنصر على الشاشة، مش ملء الشاشة). ما منحط border-radius هون
-     لأنه ما رح يأثر أصلًا على الفيديو الحقيقي (عنصر Android منفصل تحت
-     WebView، مش محتوى WebView نفسه يلي الـCSS بيتحكم فيه).  */
-  .bp_video{flex:1;min-height:0;position:relative;background:transparent}
+  /* bp_video هون بالضبط المكان يلي الفيديو الحقيقي (Native، ExoPlayer)
+     لازم يبين من خلاله بدل شعار ثابت (راجع syncLivePreviewRect/
+     setLivePreviewRect بـMainActivity.kt: نفس أسلوب #liveoverlay/#player
+     تمامًا، بس بمستطيل أصغر مكانه بيتحدد فعليًا من مكان هاد العنصر على
+     الشاشة، مش ملء الشاشة).
+     مشكلة حقيقية انكشفت من اختبار المستخدم الفعلي على جهازه (صوت شغال،
+     صورة لا): مجرّد background:transparent على bp_video نفسه ما كان كافي.
+     #browse أصلًا عنده خلفية معتمة (var(--bg)) مرسومة فوق كامل الشاشة
+     (بما فيها مكان bp_video)، وCSS ما بيخلي عنصر-ابن شفاف "يمسح" خلفية
+     أب معتم مرسومة قبله — بس بيخلي نفسه هو ما يضيف شي فوقها، فتضل خلفية
+     الأب المعتمة ظاهرة بالضبط وراء bp_video. الحل الحقيقي: عنصر bp_hole
+     فاضي تمامًا بخلفية سوداء كاملة + mix-blend-mode:destination-out —
+     هاي الطريقة القياسية CSS لـ"ثقب" حقيقي بخلفية عنصر أب معتم (راجع
+     isolation:isolate المضافة فوق #browse: ضرورية حتى تحسب خلفية #browse
+     نفسها "خلفية" ضمن نفس مجموعة المزج، وإلا الثقب ما بوصلها إطلاقًا).
+     bp_badge فوقه بترتيب DOM عادي (z-index:2) فيضل ظاهر طبيعي فوق الثقب. */
+  .bp_video{flex:1;min-height:0;position:relative}
+  .bp_hole{position:absolute;inset:0;background:#000;mix-blend-mode:destination-out}
   .bp_badge{position:absolute;top:16px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,.72);
     color:#fff;padding:7px 16px;border-radius:20px;font-size:13px;font-weight:600;z-index:2}
   .bp_info{padding-block:14px 10px}
@@ -2200,7 +2213,7 @@ function renderBrowseShell(){
     ? `<div class="browse_livesplit">
         <div class="browse_chanlist_wrap" id="browse_chanlist_wrap"><div class="browse_chanlist" id="browse_chanlist"></div></div>
         <div class="browse_preview" id="browse_preview">
-          <div class="bp_video" id="bp_video"><div class="bp_badge" id="bp_badge" style="display:none"></div></div>
+          <div class="bp_video" id="bp_video"><div class="bp_hole"></div><div class="bp_badge" id="bp_badge" style="display:none"></div></div>
           <div class="bp_info"><div class="bp_name" id="bp_name"></div></div>
           <div class="bp_actions">
             <div class="bp_act" id="bp_act_full">⤢ Full screen</div>
