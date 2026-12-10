@@ -2596,13 +2596,29 @@ function renderLivePreviewInfo(){
 // بيحسب مستطيل #bp_video الحقيقي على الشاشة (getBoundingClientRect — يراعي
 // RTL/LTR ومقاس الشاشة الفعلي تلقائيًا، بدون أي افتراض حجم ثابت بالـKotlin)
 // ويبعته لـNative حتى يحط الفيديو الحقيقي بالضبط بهاد المكان، مش ملء الشاشة.
+// بلاغ حقيقي من المستخدم: الفيديو اشتغل أخيرًا بس "الحجم صغير" — التحويل
+// القديم (CSS px × window.devicePixelRatio) افترض إنه devicePixelRatio
+// يطابق كثافة شاشة أندرويد الحقيقية المستخدمة بمقاييس LayoutParams، وهاد
+// مش مضمون على كل أجهزة Android TV Box (راجع تعليق setLivePreviewRectFrac
+// الكامل بـMainActivity.kt). الحل المضمون: نبعت نسب مئوية (0-1) من مساحة
+// WebView نفسها (window.innerWidth/Height — نفس إحداثيات getBoundingClientRect
+// تمامًا، بدون أي تحويل وحدات)، وKotlin هو يلي يحسب البكسلات الحقيقية
+// بضرب هالنسب بأبعاد الحاوية الأصلية الفعلية — تناسب مضمون بغض النظر عن
+// أي كثافة/إعداد جهاز غريب.
 function syncLivePreviewRect(){
   const el=$('bp_video'); if(!el) return;
   const r=el.getBoundingClientRect();
   if(r.width<=0 || r.height<=0) return;
-  const dpr=window.devicePixelRatio||1;
+  const vw=document.documentElement.clientWidth||window.innerWidth;
+  const vh=document.documentElement.clientHeight||window.innerHeight;
+  if(!vw || !vh) return;
   try{
-    if(window.Native && window.Native.setLivePreviewRect){
+    if(window.Native && window.Native.setLivePreviewRectFrac){
+      window.Native.setLivePreviewRectFrac(r.left/vw, r.top/vh, r.width/vw, r.height/vh);
+    } else if(window.Native && window.Native.setLivePreviewRect){
+      // جسر قديم احتياطي (لو جهاز ما حدّث نسخة التطبيق الأصلي بعد) — نفس
+      // التحويل القديم بـdevicePixelRatio، أفضل من ولا شي
+      const dpr=window.devicePixelRatio||1;
       window.Native.setLivePreviewRect(Math.round(r.left*dpr), Math.round(r.top*dpr), Math.round(r.width*dpr), Math.round(r.height*dpr));
     }
   }catch(e){}

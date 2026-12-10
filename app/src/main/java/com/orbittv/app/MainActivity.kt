@@ -100,6 +100,12 @@ class MainActivity : Activity() {
     private val epgDb: EpgDb by lazy { EpgDb(this) }
 
     private lateinit var web: WebView
+    // حاوية FrameLayout الجذرية (playerView/vlcVideoLayout/vlcCurtain/web كلهن
+    // أبناء مباشرين فيها) — لازم تكون حقل صف (مش val محلي جوا onCreate) عشان
+    // setLivePreviewRectFrac يقدر يقرأ أبعادها الحقيقية بالبكسل وقت التشغيل
+    // (راجع تعليق setLivePreviewRectFrac تحت لسبب استخدام أبعاد root الحقيقية
+    // بدل devicePixelRatio من الجافاسكربت)
+    private lateinit var root: FrameLayout
 
     // ---------------- مشغّل فيديو حقيقي (ExoPlayer/Media3) ----------------
     // PlayerView يقعد تحت WebView بنفس حاوية FrameLayout (مش Activity منفصلة):
@@ -660,7 +666,7 @@ class MainActivity : Activity() {
         vlcCurtain.setBackgroundColor(Color.BLACK)
         vlcCurtain.visibility = View.GONE
 
-        val root = FrameLayout(this)
+        root = FrameLayout(this)
         root.addView(playerView, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT, Gravity.CENTER))
         root.addView(vlcVideoLayout, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT, Gravity.CENTER))
         root.addView(vlcCurtain, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
@@ -1144,11 +1150,37 @@ class MainActivity : Activity() {
         // المستطيل الحقيقي محسوب بجافاسكربت (index.html: syncLivePreviewRect
         // عبر getBoundingClientRect على #bp_video) مش بقيمة ثابتة هون، لأنه
         // الواجهة بتدعم RTL/LTR قابل للتبديل (قد ينعكس مكان القائمة/المعاينة)
-        // وأحجام شاشات/كثافات مختلفة — حساب JS وقت التشغيل الوحيد الصحيح دايمًا.
+        // وأحجام شاشات/كثافات مختلفة.
+        //
+        // بلاغ حقيقي من المستخدم: الفيديو اشتغل أخيرًا بس "الحجم صغير" —
+        // صورة حقيقية (نفس الفيديو) بس بمستطيل أصغر بكتير من مساحة bp_video
+        // الفعلية. السبب الحقيقي: كنا نحوّل مستطيل CSS (بكسلات الصفحة) لبكسلات
+        // أندرويد الحقيقية بضرب window.devicePixelRatio بجافاسكربت، بافتراض
+        // إنه يطابق كثافة شاشة أندرويد (density) المستخدمة فعليًا بمقاييس
+        // LayoutParams — افتراض صحيح عادةً عالهواتف، بس كتير صناديق Android TV
+        // (نفس فئة الجهاز المذكورة بتعليقات أخرى بهالملف لعلل شبيهة) بتقرّر
+        // كثافة واجهة مختلفة عمدًا عن النسبة الحقيقية بين بكسلات WebView
+        // ومقاييس الـView الأصلية، فالتحويل كان يطلع مقاس أصغر من الحقيقي.
+        //
+        // الحل المضمون بغض النظر عن أي كثافة/إعداد جهاز: ما منستخدم
+        // devicePixelRatio إطلاقًا. بدل هيك، جافاسكربت بيبعت المستطيل كنسب
+        // مئوية (0 إلى 1) من مساحة WebView نفسها (window.innerWidth/Height —
+        // نفس إحداثيات getBoundingClientRect تمامًا، فلا تحويل وحدات أصلًا)،
+        // وهون منضرب هالنسب بأبعاد root الحقيقية بالبكسل (root.width/height،
+        // نفس حاوية FrameLayout الجذرية يلي playerView وweb الاثنين أبناء
+        // مباشرين فيها وبنفس المقاس MATCH_PARENT) — فالنتيجة مضمونة تطابق
+        // تناسبيًا بغض النظر عن أي كثافة شاشة أو إعداد جهاز غير عادي.
         @JavascriptInterface
-        fun setLivePreviewRect(leftPx: Int, topPx: Int, widthPx: Int, heightPx: Int) {
+        fun setLivePreviewRectFrac(leftFrac: Double, topFrac: Double, widthFrac: Double, heightFrac: Double) {
             runOnUiThread {
                 try {
+                    val rw = root.width
+                    val rh = root.height
+                    if (rw <= 0 || rh <= 0 || widthFrac <= 0.0 || heightFrac <= 0.0) return@runOnUiThread
+                    val leftPx = (leftFrac * rw).toInt()
+                    val topPx = (topFrac * rh).toInt()
+                    val widthPx = (widthFrac * rw).toInt()
+                    val heightPx = (heightFrac * rh).toInt()
                     if (widthPx <= 0 || heightPx <= 0) return@runOnUiThread
                     val lp = FrameLayout.LayoutParams(widthPx, heightPx, Gravity.TOP or Gravity.START)
                     lp.leftMargin = leftPx
