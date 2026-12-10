@@ -1679,6 +1679,15 @@ function liveNonSportCatIds(){
   return (catalogTypeCats('live')||[]).filter(c=>!isSportCategory(c))
     .map(c=>String(c.category_id||'')).filter(Boolean);
 }
+// طلب صريح من المستخدم: بطاقة "القناة الحالية/البرنامج الحالي والتالي" فوق
+// شاشة اللايف تنشال بالكامل لقنوات الرياضة تحديدًا (حتى لو فيها بيانات EPG
+// حقيقية زي مباراة حالية) — مش بس حالة "ما في دليل برامج" يلي عدّلناها قبل.
+function isSportLiveItem(item){
+  if(!item || !item.categoryId) return false;
+  const cat=CatalogStore.load();
+  const ids=(cat && cat.sportCatIds) || [];
+  return ids.map(String).includes(String(item.categoryId));
+}
 
 const CatalogStore = {
   KEY:'xtream_catalog_v1',
@@ -2061,6 +2070,7 @@ function browseItemToCard(row){
     cast:['—'], desc:'No synopsis available from the provider for this title yet.',
     episodes: kind==='series' ? [] : null,
     epgChannelId: row.epg_channel_id||'',
+    categoryId: String(row.category_id||''),
     xtream: kind==='live' ? {type:'live', stream_id:row.stream_id}
       // container_extension (mp4/mkv/avi...) يوصل فعليًا مع نفس رد get_vod_streams/
       // get_series (راجع CatalogImport.kt) — لازم نستخدمه هون، لأنه لو افترضنا
@@ -2616,7 +2626,7 @@ function renderLiveOverlay(){
   // بتظهر فوق كل قناة لايف ما إلها EPG. البطاقة فقط تظهر لما في معلومة
   // برنامج حالي فعلية نعرضها.
   let card = '';
-  if(info && info.current){
+  if(info && info.current && !isSportLiveItem(it)){
     const now=Date.now()-EpgStore.offsetMs();
     const pct=Math.max(0, Math.min(100, ((now-info.current.start)/(info.current.stop-info.current.start))*100));
     const body = `<div class="lo_cur">${info.current.title}</div>
