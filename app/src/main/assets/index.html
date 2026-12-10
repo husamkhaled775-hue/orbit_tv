@@ -126,7 +126,7 @@
   ::-webkit-scrollbar{display:none}
 
   /* ---------------- شاشة الإعدادات ---------------- */
-  #settings{position:fixed;inset:0;z-index:200;display:flex;background:var(--bg)}
+  #settings{position:fixed;inset:0;z-index:200;display:flex;background-color:var(--bg);background-image:var(--bg-image);background-size:cover;background-attachment:fixed;background-repeat:no-repeat}
   #settings.off{display:none}
   #set_side{width:280px;flex-shrink:0;padding:36px 0;border-inline-end:1px solid rgba(255,255,255,.08);
     overflow-y:auto}
@@ -163,7 +163,7 @@
   .st_result{font-size:15px;color:var(--txt-dim);margin-top:14px}
 
   /* ---------------- شاشة تفاصيل الفيلم/المسلسل (Cinematic Detail) ---------------- */
-  #detail{position:fixed;inset:0;z-index:220;overflow-y:auto;background:var(--bg)}
+  #detail{position:fixed;inset:0;z-index:220;overflow-y:auto;background-color:var(--bg);background-image:var(--bg-image);background-size:cover;background-attachment:fixed;background-repeat:no-repeat}
   #detail.off{display:none}
   #detail .det_bg{position:absolute;top:0;left:0;right:0;height:60vh;background-size:cover;background-position:center}
   /* علّة حقيقية: شعار القناة (مربّع صغير من مزوّد الـIPTV) كان يتحمّل كخلفية
@@ -299,7 +299,7 @@
   /* ---------------- شاشة تصفّح كتالوج ضخم (أفلام/مسلسلات/مباشر/رياضة) ----------------
      صفحات صغيرة فقط تُبنى بالـDOM (Pagination/Lazy Loading) — أبدًا ما نبني
      عنصر واجهة لكل الكتالوج دفعة وحدة حتى لو وصل 300 ألف عنصر. */
-  #browse{position:fixed;inset:0;z-index:210;background:var(--bg);display:flex;flex-direction:column}
+  #browse{position:fixed;inset:0;z-index:210;background-color:var(--bg);background-image:var(--bg-image);background-size:cover;background-attachment:fixed;background-repeat:no-repeat;display:flex;flex-direction:column}
   #browse.off{display:none}
   .browse_body{display:flex;flex:1;min-height:0}
   .browse_content{flex:1;min-width:0;display:flex;flex-direction:column;min-height:0}
@@ -326,7 +326,7 @@
   #browse.live_hole .browse_status,
   #browse.live_hole .browse_chanlist_wrap,
   #browse.live_hole .bp_info,
-  #browse.live_hole .bp_actions{background:var(--bg)}
+  #browse.live_hole .bp_actions{background-color:var(--bg);background-image:var(--bg-image);background-size:cover;background-attachment:fixed;background-repeat:no-repeat}
   /* قائمة التصنيفات الجانبية (Categories) — تظهر بس عند دخول قسم كامل (لايف/
      أفلام/مسلسلات) بدون تصفية جاهزة مسبقًا. لما تكون موجودة، تهجرة فتحة
      الـ104px المحجوزة أصلًا لشريط التنقل الرئيسي لهاي القائمة، والمحتوى
@@ -1025,15 +1025,32 @@ function accentPresetById(id){ return ACCENT_PRESETS.find(p=>p.id===id) || ACCEN
 // بخلفيات iOS/macOS الديناميكية. ميزتها إنها متجهية (vector) مش بكسلات،
 // فبتطلع حادة وواضحة تمامًا ("4K") على أي حجم شاشة بدون أي تمديد أو تشويش،
 // ووزنها على التطبيق صفر تقريبًا (مجرد نص CSS، ولا صورة واحدة إضافية).
+// مجموعة كبيرة من الألوان (طلب صريح من المستخدم: "مجموعة كبيرة من الألوان
+// وهو يختار منهم") — بدل عدد قليل من الخلفيات المختارة يدويًا، منولّد 24
+// خلفية متموّجة مختلفة بتغطي طيف الألوان كامل (كل وحدة فيها 3 ألوان متقاربة
+// لموجة منسجمة)، بالإضافة لخيار "بدون نقشة" (الخلفية السادة الأصلية).
+const BG_HUE_NAMES = ['Crimson','Sunrise','Amber','Gold','Citrus','Lime','Jade','Emerald',
+  'Teal','Cyan','Sky','Azure','Sapphire','Indigo','Violet','Orchid',
+  'Magenta','Fuchsia','Rose','Coral','Flamingo','Peach','Honey','Chartreuse'];
+const BG_HUE_COUNT = BG_HUE_NAMES.length;
+function bgWaveCss(h,h2,h3,alphas){
+  return `radial-gradient(ellipse 60% 50% at 15% 15%, hsla(${h},80%,55%,${alphas[0]}), transparent 60%), `+
+         `radial-gradient(ellipse 55% 45% at 85% 25%, hsla(${h2},80%,55%,${alphas[1]}), transparent 60%), `+
+         `radial-gradient(ellipse 65% 55% at 50% 100%, hsla(${h3},75%,50%,${alphas[2]}), transparent 65%)`;
+}
 const BG_PRESETS = [
-  {id:'none',    name:'Solid (no pattern)', swatch:'linear-gradient(135deg,#0b0c10,#1b1e2b)', css:'none'},
-  {id:'aurora',  name:'Aurora',   swatch:'linear-gradient(135deg,#35c76a,#2f9bff,#9b5cff)', css:'radial-gradient(ellipse 60% 50% at 15% 20%, rgba(53,199,106,.30), transparent 60%), radial-gradient(ellipse 55% 45% at 85% 15%, rgba(47,155,255,.28), transparent 60%), radial-gradient(ellipse 65% 55% at 50% 95%, rgba(155,92,255,.26), transparent 65%)'},
-  {id:'sunset',  name:'Sunset',   swatch:'linear-gradient(135deg,#ff5a1f,#ff3b5c,#e0b33c)', css:'radial-gradient(ellipse 60% 50% at 10% 15%, rgba(255,90,31,.32), transparent 60%), radial-gradient(ellipse 55% 50% at 90% 25%, rgba(255,59,92,.28), transparent 60%), radial-gradient(ellipse 65% 55% at 50% 100%, rgba(224,179,60,.24), transparent 65%)'},
-  {id:'ocean',   name:'Deep Ocean', swatch:'linear-gradient(135deg,#2f9bff,#35c76a,#1f3c78)', css:'radial-gradient(ellipse 60% 50% at 10% 10%, rgba(47,155,255,.30), transparent 60%), radial-gradient(ellipse 55% 45% at 90% 30%, rgba(53,199,106,.22), transparent 60%), radial-gradient(ellipse 70% 55% at 50% 100%, rgba(31,60,120,.35), transparent 65%)'},
-  {id:'cosmic',  name:'Cosmic Purple', swatch:'linear-gradient(135deg,#9b5cff,#ff3b5c,#2f9bff)', css:'radial-gradient(ellipse 60% 50% at 15% 10%, rgba(155,92,255,.32), transparent 60%), radial-gradient(ellipse 55% 45% at 90% 20%, rgba(255,59,92,.22), transparent 60%), radial-gradient(ellipse 70% 60% at 50% 100%, rgba(47,155,255,.24), transparent 65%)'},
-  {id:'ember',   name:'Ember Glow', swatch:'linear-gradient(135deg,#ff5a1f,#e0b33c,#ff3b5c)', css:'radial-gradient(ellipse 60% 50% at 20% 15%, rgba(255,90,31,.34), transparent 60%), radial-gradient(ellipse 55% 45% at 85% 30%, rgba(224,179,60,.26), transparent 60%), radial-gradient(ellipse 65% 55% at 50% 100%, rgba(255,59,92,.22), transparent 65%)'},
-  {id:'emerald', name:'Emerald',  swatch:'linear-gradient(135deg,#35c76a,#2f9bff,#e0b33c)', css:'radial-gradient(ellipse 60% 50% at 15% 15%, rgba(53,199,106,.34), transparent 60%), radial-gradient(ellipse 55% 45% at 90% 25%, rgba(47,155,255,.20), transparent 60%), radial-gradient(ellipse 65% 55% at 50% 100%, rgba(224,179,60,.18), transparent 65%)'}
+  {id:'none', name:'Solid (no pattern)', swatch:'linear-gradient(135deg,#0b0c10,#1b1e2b)', css:'none'}
 ];
+for(let i=0;i<BG_HUE_COUNT;i++){
+  const h = Math.round(i*360/BG_HUE_COUNT);
+  const h2 = (h+45)%360, h3 = (h+300)%360;
+  BG_PRESETS.push({
+    id:'wave'+i,
+    name: BG_HUE_NAMES[i],
+    swatch: `linear-gradient(135deg, hsl(${h},80%,55%), hsl(${h2},80%,55%), hsl(${h3},75%,50%))`,
+    css: bgWaveCss(h,h2,h3,[.32,.26,.22])
+  });
+}
 function bgPresetById(id){ return BG_PRESETS.find(p=>p.id===id) || BG_PRESETS[0]; }
 function applyAppearanceFromSettings(){
   const s = SettingsStore.load();
