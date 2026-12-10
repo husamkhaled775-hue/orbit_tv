@@ -732,7 +732,9 @@ const TITLES = ['Edge of Tomorrow','Silent Horizon','The Long Drive','Crimson Ho
 const CONTINUE = [0,1,2,3].map(i=>mockItem(i, TITLES[i]));
 const TRENDING = [4,5,6,7,8,9].map(i=>mockItem(i, TITLES[i]));
 const POPULAR  = [10,11,0,1,2,3].map(i=>mockItem(i, TITLES[i%TITLES.length]));
+const TOP10 = [...TRENDING, ...POPULAR].slice().sort((a,b)=>(parseFloat(b.rating)||0)-(parseFloat(a.rating)||0)).slice(0,10);
 const homeRows = [
+  {id:'top10', title:'Top 10', items:TOP10},
   {id:'continue', title:'Continue Watching', items:CONTINUE},
   {id:'trending', title:'Trending Now', items:TRENDING},
   {id:'popular', title:'Popular on ORBIT', items:POPULAR}
@@ -782,9 +784,21 @@ function renderHeroFor(it){
   $('hgenre').textContent = it.genre;
   $('hdesc').textContent = it.desc;
   document.querySelectorAll('#hero .hbg').forEach(e=>e.remove());
-  const bg=document.createElement('div'); bg.className='hbg'; bg.style.backgroundImage='none';
-  bg.style.background=it.bg;
+  const bg=document.createElement('div'); bg.className='hbg';
+  if(it.poster){
+    // طلب صريح من المستخدم: البانر فوق الصفحة الرئيسية لازم يعرض صور
+    // حقيقية للأفلام/المسلاسات (مش مربع لون متدرّج) وهو عم يدور. نفس نمط
+    // التحميل الهادئ المعتمد بكل مكان (lazyBgAttrs/LazyImg): خلفية محايدة
+    // فورًا، والبوستر الحقيقي يتحمّل فوقها بدون وميض لوني. البانر ظاهر على
+    // الشاشة فعليًا من أول لحظة (مش لازم تمرير/scroll)، فمنحمّله فورًا
+    // (loadNow) بدل ما ننتظر IntersectionObserver يلي صمّم لعناصر برا الشاشة.
+    bg.style.backgroundImage=POSTER_LOADING_BG;
+    bg.dataset.src=it.poster;
+  } else {
+    bg.style.background=it.bg;
+  }
   $('hero').insertBefore(bg, $('hero').firstChild);
+  if(it.poster) LazyImg.loadNow(bg);
 }
 function showHeroSlide(i){ const it=heroList[i]; if(!it) return; renderHeroFor(it); }
 function startHeroRotation(){
@@ -1940,7 +1954,21 @@ function buildContinueWatchingRow(recentItems){
   const items=WatchProgress.list().map(p=>p.item).filter(Boolean);
   if(items.length) return {id:'continue', title:'Continue Watching', items};
   if(recentItems && recentItems.length) return {id:'continue', title:'Recently Added', items:recentItems.slice(0,10)};
-  return homeRows[0];
+  return homeRows[1];
+}
+// صف "Top 10" (طلب صريح من المستخدم: صف قبل Continue Watching، "الأكثر
+// مشاهدة"). شفافية مهمة: Xtream ما بيوفر ولا منعنا عندنا سيرفر خاص فينا
+// نجمع فيه عدد مشاهدات حقيقي عبر كل المستخدمين — هاد مش موجود أصلًا. أقرب
+// تقريب عملي ومتوفر فعليًا هو حقل rating يلي بيرجعه السيرفر نفسه لكل
+// فيلم/مسلسل (تقييم المزوّد)، فمنرتب تنازليًا حسبه. لو أغلب العناصر ما
+// إلها rating (سيرفرات كتير ما بترجعه)، منرجع لأول 10 عناصر بدل قائمة فاضية
+// أو ترتيب عشوائي يبان متل عطل.
+function buildTop10Row(items){
+  const pool=(items||[]).filter(Boolean);
+  if(!pool.length) return null;
+  const ranked=pool.filter(it=>parseFloat(it.rating)>0);
+  const ordered = ranked.length>=5 ? ranked.slice().sort((a,b)=>(parseFloat(b.rating)||0)-(parseFloat(a.rating)||0)) : pool;
+  return {id:'top10', title:'Top 10', items:ordered.slice(0,10)};
 }
 
 function xtreamVodToItem(v){
@@ -2035,9 +2063,11 @@ async function loadHomePreviewRows(creds, vodCats, seriesCats){
     ]);
     const movieItems=(vodStreams||[]).slice(0,20).map(xtreamVodToItem);
     const seriesItems=(seriesList||[]).slice(0,20).map(xtreamSeriesToItem);
-    homeRows[0]=buildContinueWatchingRow([...movieItems, ...seriesItems]);
-    if(movieItems.length) homeRows[1]={id:'trending', title:'Latest Movies', items:movieItems};
-    if(seriesItems.length) homeRows[2]={id:'popular', title:'Latest Series', items:seriesItems};
+    const top10Row=buildTop10Row([...movieItems, ...seriesItems]);
+    if(top10Row) homeRows[0]=top10Row;
+    homeRows[1]=buildContinueWatchingRow([...movieItems, ...seriesItems]);
+    if(movieItems.length) homeRows[2]={id:'trending', title:'Latest Movies', items:movieItems};
+    if(seriesItems.length) homeRows[3]={id:'popular', title:'Latest Series', items:seriesItems};
     renderRows();
     updateHeroFromCatalog(movieItems, seriesItems);
     if(zone==='row'){
