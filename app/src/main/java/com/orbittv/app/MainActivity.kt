@@ -1363,6 +1363,23 @@ class MainActivity : Activity() {
             }
         }
 
+        // فتح رابط (تريلر يوتيوب من TMDB مثلًا) بتطبيق خارجي — بدون تحديد
+        // نوع MIME متل openExternalPlayer فوق (هاد رابط صفحة ويب عادي، مش
+        // ملف فيديو مباشر)، فأندرويد نفسه بيوجّهه لتطبيق يوتيوب المثبّت
+        // (شبه مضمون موجود على أي جهاز Android TV) أو للمتصفح كخيار بديل.
+        @JavascriptInterface
+        fun openUrlExternally(url: String) {
+            runOnUiThread {
+                try {
+                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    startActivity(intent)
+                } catch (e: Exception) {
+                    runJs("toast(" + org.json.JSONObject.quote("Could not open the trailer link") + ")")
+                }
+            }
+        }
+
         // يلقّط حزمة تطبيق فيديو وحيدة لتشغيل "auto" (أي مشغّل مثبّت) بدل ما
         // يسيب الـpackage فاضي — تاركها فاضية كانت تخلي أندرويد يعرض نافذة
         // اختيار ("Open with...") كل مرة إذا في أكثر من تطبيق فيديو مثبّت،

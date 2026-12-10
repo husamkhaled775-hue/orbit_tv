@@ -183,8 +183,17 @@
     margin-bottom:14px;flex-wrap:wrap}
   #detail .det_meta .badge{background:rgba(255,255,255,.12);color:#fff;padding:2px 8px;
     border-radius:4px;font-size:12px;font-weight:700}
+  /* شارة تقييم TMDB حقيقية — لون مميّز بسيط (أخضر فاتح) تفرّقها بصريًا عن
+     شارة ★ العادية (Xtream) جنبها */
+  #detail .det_meta .badge-tmdb{background:rgba(53,199,106,.22);color:#9ef0bb}
   #detail .det_desc{font-size:15px;line-height:1.6;color:rgba(255,255,255,.85);max-width:720px;margin-bottom:14px}
   #detail .det_cast{font-size:13.5px;color:var(--txt-dim);margin-bottom:24px}
+  /* صف صور الممثلين الحقيقية (TMDB) — نفس نمط صف الحلقات (تمرير أفقي) */
+  #detail .det_cast_row{display:flex;gap:18px;overflow-x:auto;padding-bottom:6px;margin-bottom:24px}
+  .castcard{flex-shrink:0;width:84px;text-align:center}
+  .castphoto{width:84px;height:84px;border-radius:50%;background-size:cover;background-position:center;
+    background-color:rgba(255,255,255,.08)}
+  .castname{margin-top:7px;font-size:11.5px;color:var(--txt-dim);line-height:1.3}
   #detail .det_actions{display:flex;gap:12px;margin-bottom:34px;flex-wrap:wrap}
   .detbtn{padding:12px 22px;border-radius:24px;background:var(--pill);font-size:14.5px;font-weight:700;
     color:#fff;cursor:pointer;white-space:nowrap}
@@ -1537,15 +1546,28 @@ function renderDetail(){
         <div class="epdur">${e.duration}</div></div>`).join('') +
       `</div>`;
   }
+  // شارة تقييم TMDB حقيقية (لو انلقت مطابقة) — بتنضاف جنب تقييم Xtream
+  // العادي (★)، ما بتستبدله، لأنه TMDB ما بيطابق كل العناوين (خصوصًا
+  // العربية/المحلية) فلازم يضل عندنا تقييم Xtream كحد أدنى مضمون دايمًا.
+  const tmdbBadge = it.tmdbRating ? `<span class="badge badge-tmdb">TMDB ★ ${it.tmdbRating}</span>` : '';
+  // صور الممثلين الحقيقية (TMDB) إذا انلقت، وإلا رجعة لقائمة الأسماء النصية
+  // العادية يلي جاية من Xtream (نفس سلوك قبل هالميزة تمامًا)
+  const castHtml = (it.castPhotos && it.castPhotos.length)
+    ? `<div class="det_cast_row" id="det_cast_row">${it.castPhotos.map(c=>`
+        <div class="castcard">
+          <div class="castphoto" ${c.photo?`style="background-image:url('${c.photo}')"`:''}></div>
+          <div class="castname">${c.name}</div>
+        </div>`).join('')}</div>`
+    : `<div class="det_cast">Cast: ${it.cast.join(', ')}</div>`;
   $('detail').innerHTML = `
     <div class="det_bg${it.kind==='live'?' kind-live':''}" ${lazyBgAttrs(it)}></div>
     <div class="det_grad"></div>
     <div class="det_content">
       <div class="det_title">${it.name}</div>
-      <div class="det_meta"><span class="badge">★ ${it.rating}</span><span class="badge">${it.year}</span>
+      <div class="det_meta"><span class="badge">★ ${it.rating}</span>${tmdbBadge}<span class="badge">${it.year}</span>
         <span>${it.duration}</span><span>•</span><span>${it.genre}</span></div>
       <div class="det_desc">${it.desc}</div>
-      <div class="det_cast">Cast: ${it.cast.join(', ')}</div>
+      ${castHtml}
       <div class="det_actions" id="det_actions">${acts.map((a,i)=>
         `<div class="detbtn" data-i="${i}" data-id="${a.id}">${a.label}</div>`).join('')}</div>
       ${epsHtml}
@@ -1588,7 +1610,16 @@ function detailActivate(){
       else if(it.kind==='series') playSeriesEpisode(it, DET.epIdx);
       else openPlayer(it);
     }
-    else if(a.id==='trailer') toast('Trailer — no trailer source provided by this server for this title');
+    else if(a.id==='trailer'){
+      if(it.trailerUrl){
+        try{
+          if(window.Native && window.Native.openUrlExternally) window.Native.openUrlExternally(it.trailerUrl);
+          else toast('Trailer available but no player bridge here: '+it.trailerUrl);
+        }catch(e){ toast('Could not open the trailer'); }
+      } else {
+        toast('No trailer found for this title yet');
+      }
+    }
     else if(a.id==='next'){
       DET.epIdx=Math.min(it.episodes.length-1, DET.epIdx+1);
       renderDetail();
@@ -1659,6 +1690,62 @@ const AccountInfo = {
     if(!ts) return 'Unknown';
     const d=new Date(ts*1000);
     return d.toLocaleDateString(undefined,{year:'numeric',month:'short',day:'numeric'});
+  }
+};
+
+// تكامل TMDB (The Movie Database) — طلب صريح من المستخدم: تقييمات حقيقية
+// وصور ممثلين حقيقية وتريلرات حقيقية لكل فيلم/مسلسل، بدل البيانات المحدودة
+// يلي يوفرها سيرفر Xtream نفسه (غالبًا بس اسم الممثل كنص، بدون صورة، وبدون
+// رابط تريلر أصلا). مفتاح API مجاني حصل عليه المستخدم بنفسه من حسابه على
+// themoviedb.org (طلب "Developer" API key — راجع تعليقات enrichDetailFromTmdb
+// فوق لتفاصيل التدفق). المطابقة بالاسم مش مضمونة 100% (خصوصًا عناوين عربية/
+// محلية ما إلها إدخال على TMDB)، فكل استدعاء هون بيفشل بهدوء (null) من غير
+// ما يكسر شاشة التفاصيل — البيانات الأصلية من Xtream تضل ظاهرة دايمًا كحد
+// أدنى، وTMDB بس إضافة فوقها لو انلقت مطابقة.
+const TMDB_API_KEY = '63a0f3bddfd4ec2e10fe73d4c5d87e68';
+const TMDB_IMG_BASE = 'https://image.tmdb.org/t/p/';
+const Tmdb = {
+  async search(mediaType, title, year){
+    const params = new URLSearchParams({api_key:TMDB_API_KEY, query:title, include_adult:'false'});
+    if(year) params.set(mediaType==='tv' ? 'first_air_date_year' : 'year', year);
+    const res = await fetch('https://api.themoviedb.org/3/search/'+mediaType+'?'+params.toString());
+    if(!res.ok) return null;
+    const data = await res.json();
+    return (data && data.results && data.results.length) ? data.results[0] : null;
+  },
+  async details(mediaType, id){
+    const params = new URLSearchParams({api_key:TMDB_API_KEY, append_to_response:'credits,videos,external_ids'});
+    const res = await fetch('https://api.themoviedb.org/3/'+mediaType+'/'+id+'?'+params.toString());
+    if(!res.ok) return null;
+    return res.json();
+  },
+  // بيرجع null لو ما انلقت مطابقة أو فشل الاتصال — ما بيرمي استثناء إطلاقًا
+  // (كل الاستدعاء من جوا try/catch) عشان المستدعي (enrichDetailFromTmdb)
+  // يقدر يعتمد عليه بأمان من غير داعي يكرر try/catch بنفسه.
+  async fetchForItem(item){
+    try{
+      const mediaType = item.kind==='series' ? 'tv' : 'movie';
+      const yearMatch = item.year ? String(item.year).match(/\d{4}/) : null;
+      const year = yearMatch ? yearMatch[0] : null;
+      const hit = await this.search(mediaType, item.name, year);
+      if(!hit) return null;
+      const det = await this.details(mediaType, hit.id);
+      if(!det) return null;
+      const castRaw = (det.credits && det.credits.cast) || [];
+      const cast = castRaw.slice(0,10).map(c=>({
+        name: c.name,
+        photo: c.profile_path ? (TMDB_IMG_BASE+'w185'+c.profile_path) : ''
+      }));
+      const videos = (det.videos && det.videos.results) || [];
+      const trailer = videos.find(v=>v.site==='YouTube' && v.type==='Trailer') ||
+                      videos.find(v=>v.site==='YouTube');
+      return {
+        tmdbRating: (typeof det.vote_average==='number' && det.vote_average>0) ? det.vote_average.toFixed(1) : null,
+        imdbId: (det.external_ids && det.external_ids.imdb_id) || null,
+        cast: cast.length ? cast : null,
+        trailerUrl: trailer ? ('https://www.youtube.com/watch?v='+trailer.key) : null
+      };
+    }catch(err){ return null; }
   }
 };
 
@@ -1880,6 +1967,15 @@ function xtreamSeriesToItem(s){
 
 async function enrichDetailIfNeeded(item){
   if(!item || !item.xtream) return;
+  // الإثراءان مستقلّان تمامًا عن بعض: enrichDetailFromXtream عندها رجعات
+  // مبكرة (return) جوّاها لما سيرفر Xtream ما يرجّع معلومة كافية — هاي
+  // الرجعات لازم تضل محصورة بدالّتها هي بس، وإلا (زي ما كان الوضع قبل
+  // هالتقسيم) أي فشل من Xtream كان يمنع استدعاء TMDB بالكامل، حتى لو TMDB
+  // نفسه كان ممكن ينجح بشكل مستقل تمامًا عن حالة سيرفر Xtream.
+  await enrichDetailFromXtream(item);
+  enrichDetailFromTmdb(item);
+}
+async function enrichDetailFromXtream(item){
   const creds=CredsStore.load(); if(!creds) return;
   try{
     if(item.xtream.type==='vod'){
@@ -1910,6 +2006,23 @@ async function enrichDetailIfNeeded(item){
       if(DET.item===item) renderDetail();
     }
   }catch(err){ /* نحافظ على البيانات التجريبية/الأولية — ما نكسّر الشاشة لو فشل الطلب */ }
+}
+// إثراء إضافي من TMDB (تقييم حقيقي + صور ممثلين حقيقية + تريلر حقيقي) —
+// طلب صريح من المستخدم. مستقل تمامًا عن enrichDetailFromXtream فوق: لو
+// TMDB فشل (قناة إنترنت، أو العنوان ما انلقاله تطابق — وارد كتير بالذات
+// لعناوين عربية/محلية)، نحافظ على بيانات Xtream العادية كما هي بدون ما
+// نكسّر الشاشة.
+async function enrichDetailFromTmdb(item){
+  if(!item || (item.kind!=='movie' && item.kind!=='series')) return;
+  try{
+    const tm = await Tmdb.fetchForItem(item);
+    if(!tm) return;
+    item.tmdbRating = tm.tmdbRating;
+    item.imdbId = tm.imdbId;
+    if(tm.cast && tm.cast.length) item.castPhotos = tm.cast;
+    if(tm.trailerUrl) item.trailerUrl = tm.trailerUrl;
+    if(DET.item===item) renderDetail();
+  }catch(err){ /* نحافظ على الشاشة كما هي لو TMDB فشل أو العنوان ما انلقاله تطابق */ }
 }
 
 async function loadHomePreviewRows(creds, vodCats, seriesCats){
