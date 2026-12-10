@@ -411,9 +411,16 @@ class MainActivity : Activity() {
             val vcodec = p?.videoFormat?.sampleMimeType ?: "-"
             val acodec = p?.audioFormat?.sampleMimeType ?: "-"
             val pw = p?.playWhenReady ?: false
-            "surface=$surfaceClass video=${vw}x${vh} vcodec=$vcodec acodec=$acodec playWhenReady=$pw"
+            // بلاغ حقيقي من المستخدم: الفيديو اشتغل بس لسا "بحجم صغير" حتى بعد
+            // إصلاح setLivePreviewRectFrac (نسب بدل devicePixelRatio). نحتاج
+            // نعرف بالضبط الأرقام الحقيقية (أبعاد root، والمستطيل المحسوب
+            // فعليًا لـplayerView) من جهاز المستخدم بدل ما نخمّن من صورة —
+            // lastPreviewRectDebug بيتحدّث بالضبط وقت setLivePreviewRectFrac.
+            "surface=$surfaceClass video=${vw}x${vh} vcodec=$vcodec acodec=$acodec playWhenReady=$pw" +
+                (if (lastPreviewRectDebug.isNotEmpty()) " | $lastPreviewRectDebug" else "")
         } catch (e: Exception) { "diag error: " + (e.message ?: "") }
     }
+    private var lastPreviewRectDebug: String = ""
 
     // ---------------- محرك VLC المدمج (أفلام/مسلسلات) ----------------
     private fun ensureVlcPlayer(): VlcMediaPlayer {
@@ -1176,16 +1183,30 @@ class MainActivity : Activity() {
                 try {
                     val rw = root.width
                     val rh = root.height
-                    if (rw <= 0 || rh <= 0 || widthFrac <= 0.0 || heightFrac <= 0.0) return@runOnUiThread
+                    if (rw <= 0 || rh <= 0 || widthFrac <= 0.0 || heightFrac <= 0.0) {
+                        lastPreviewRectDebug = "rectFrac SKIPPED rw=$rw rh=$rh frac=$leftFrac,$topFrac,$widthFrac,$heightFrac"
+                        return@runOnUiThread
+                    }
                     val leftPx = (leftFrac * rw).toInt()
                     val topPx = (topFrac * rh).toInt()
                     val widthPx = (widthFrac * rw).toInt()
                     val heightPx = (heightFrac * rh).toInt()
-                    if (widthPx <= 0 || heightPx <= 0) return@runOnUiThread
+                    if (widthPx <= 0 || heightPx <= 0) {
+                        lastPreviewRectDebug = "rectFrac SKIPPED widthPx=$widthPx heightPx=$heightPx"
+                        return@runOnUiThread
+                    }
                     val lp = FrameLayout.LayoutParams(widthPx, heightPx, Gravity.TOP or Gravity.START)
                     lp.leftMargin = leftPx
                     lp.topMargin = topPx
                     playerView.layoutParams = lp
+                    // بنسجّل root الحقيقي + المحسوب هون، وبعدين نقرأ
+                    // playerView.width/height الفعلية بـpost() (بعد ما يصير
+                    // layout pass فعلي) — عشان نتأكد الـLayoutParams انطبقت
+                    // صح ومش انعكست/تجوهلت من مكان تاني بالكود
+                    root.post {
+                        lastPreviewRectDebug = "root=${rw}x${rh} computed=${widthPx}x${heightPx}@$leftPx,$topPx " +
+                            "actualPV=${playerView.width}x${playerView.height}@${playerView.left},${playerView.top}"
+                    }
                 } catch (ignored: Throwable) { }
             }
         }
