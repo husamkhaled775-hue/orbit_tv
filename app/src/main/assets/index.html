@@ -1623,7 +1623,15 @@ async function runSpeedTest(){
   try{
     const work=(async()=>{
       const r=await fetch('https://speed.cloudflare.com/__down?bytes='+bytes, {cache:'no-store'});
-      return await r.arrayBuffer();
+      if(!r.ok) throw new Error('HTTP '+r.status);
+      const buf=await r.arrayBuffer();
+      // بلاغ حقيقي من المستخدم: الرابط برجع 200 (نجاح ظاهري، ما في استثناء)
+      // بس بجسم فاضي أو صغير جدًا على شبكته — على الأغلب فلترة/حجب إقليمي
+      // لهاد الدومين تحديدًا (سيرفره الحقيقي بـ"Server speed test" شغّال
+      // تمام، فمش مشكلة إنترنت عامة). قبل هيك كنا نحسب "٠.٠ Mbps" وهمي من
+      // جسم فاضي بدل ما نقول بوضوح إنه الفحص ما وصل أصلًا.
+      if(!buf || buf.byteLength<1000) throw new Error('No data received — this test may be blocked on your network');
+      return buf;
     })();
     // سقف زمني صريح (كان ناقص قبل هيك): لو الاتصال تعلّق فعليًا (شائع لو
     // الشبكة بتحجب/تخنق هاد النوع من الروابط) بدل ما يفشل بسرعة، الزر
