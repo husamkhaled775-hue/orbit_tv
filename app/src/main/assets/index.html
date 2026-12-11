@@ -2291,6 +2291,26 @@ const CatalogStore = {
   load(){ try{ return JSON.parse(localStorage.getItem(this.KEY)||'null'); }catch(e){ return null; } }
 };
 
+// علّة حقيقية خطيرة انصلحت هون (بلاغ حقيقي من المستخدم مع صورة فعلية من
+// جهازه): كل مرة يفتح فيها التطبيق من الصفر (boot())، كانت صفوف الهوم
+// والبانر الدوّار تترسم أول شي ببيانات mockItem() الوهمية الثابتة (عناوين
+// مش له إلها علاقة بالاشتراك متل "Edge of Tomorrow"/"Northbound") — لحد
+// ما يخلص تسجيل الدخول عبر الشبكة ويتحمّل الكتالوج الحقيقي (loadHomePreviewRows
+// تحت)، وهاد ياخد كم ثانية. يعني كل فتح تطبيق جديد كان فيه "ومضة" صور/عناوين
+// غلط لحد ما توصل البيانات الحقيقية — وبالذات لو الشبكة بطيئة شوي، كانت
+// تبين وكإنها "رجعت لصور قديمة" وتتصلح لحالها بس بعد ما يفتح المستخدم قسم
+// تاني ويرجع (وقت كافي يخلص فيه التحميل بالخلفية). هلأ منخزّن آخر نسخة
+// حقيقية نجحت (صفوف الهوم + البانر) محليًا، ومنستخدمها فورًا أول ما يفتح
+// التطبيق (قبل حتى ما نتأكد من الشبكة) بدل البيانات الوهمية — فتصير الصورة
+// صح من أول لحظة فتح، وبعدين تتحدّث بهدوء بالأحدث لما الكتالوج الحقيقي يوصل.
+const HomeCacheStore = {
+  KEY:'orbit_home_cache_v1',
+  save(homeRowsVal, heroListVal){
+    try{ localStorage.setItem(this.KEY, JSON.stringify({homeRows:homeRowsVal, heroList:heroListVal})); }catch(e){}
+  },
+  load(){ try{ return JSON.parse(localStorage.getItem(this.KEY)||'null'); }catch(e){ return null; } }
+};
+
 // نموذج بيانات "متابعة المشاهدة" — جاهز فعليًا (قراءة/كتابة/ترتيب حسب آخر
 // استخدام)، بس هلأ رح يضل فاضي: ما في مشغّل فيديو حقيقي بعد بـORBIT TV يقدر
 // يسجّل نقطة التوقف أثناء التشغيل (خطوة لاحقة منفصلة). تصريح صريح، مش تخمين.
@@ -2460,6 +2480,7 @@ async function loadHomePreviewRows(creds, vodCats, seriesCats){
     if(seriesItems.length) homeRows[3]={id:'popular', title:'Latest Series', items:seriesItems};
     renderRows();
     updateHeroFromCatalog(movieItems, seriesItems);
+    HomeCacheStore.save(homeRows, heroList);
     if(zone==='row'){
       if(rowIdx>=homeRows.length) rowIdx=homeRows.length-1;
       if(rowIdx<0) rowIdx=0;
@@ -3921,6 +3942,18 @@ window.onNativeMediaKey = function(androidKeyCode, action){
 function boot(){
   applyAppearanceFromSettings();
   applySectionsToSidebar();
+  // نستخدم آخر نسخة حقيقية محفوظة محليًا (راجع HomeCacheStore فوق) بدل
+  // البيانات الوهمية — هيك أول صورة يشوفها المستخدم لما يفتح التطبيق هي
+  // فعليًا آخر كتالوج حقيقي نجح، مش بيانات تطوير وهمية بانتظار الشبكة.
+  const homeCache=HomeCacheStore.load();
+  if(homeCache){
+    if(Array.isArray(homeCache.homeRows) && homeCache.homeRows.length){
+      homeCache.homeRows.forEach((r,i)=>{ if(r) homeRows[i]=r; });
+    }
+    if(Array.isArray(homeCache.heroList) && homeCache.heroList.length){
+      heroList=homeCache.heroList;
+    }
+  }
   renderRows();
   const creds=CredsStore.load();
   if(creds && creds.server && creds.username && creds.password){
