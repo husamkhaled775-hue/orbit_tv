@@ -118,6 +118,13 @@ class MainActivity : Activity() {
     private var exo: ExoPlayer? = null
     private lateinit var playerView: PlayerView
     private var playerRequestGen = 0
+    // أي محرّك فعليًا شغّال حاليًا لشاشة الأفلام/المسلسلات (VOD) — يتحدّد من
+    // startPlaybackVlc أو startPlaybackExoVod تحت. طلب صريح من المستخدم:
+    // زر تبديل يدوي لمحرّك التشغيل (Settings) + تحويل تلقائي عند الفشل.
+    // pausePlayback/resumePlayback/seekPlayback/seekByPlayback (تحت) كانت
+    // دايمًا توجّه لـvlcPlayer فقط (البث المباشر ما إله Pause/Seek حقيقي
+    // أصلًا، فكان آمن) — هلأ لازم توجّه حسب هاد العلم بدل ما تفترض VLC دايمًا.
+    private var vodUsingExo = false
 
     // ---------------- محرك تشغيل ثاني مدمج: VLC (الأفلام/المسلسلات فقط —
     // المرحلة الأولى) ----------------
@@ -1121,25 +1128,79 @@ class MainActivity : Activity() {
                 }
             }
         }
-        // ملاحظة مهمة (المرحلة الأولى من دمج VLC): pausePlayback/resumePlayback/
+        // ملاحظة مهمة (المرحلة الأولى من دمج VLC، محدّثة الآن بعد إضافة خيار
+        // ExoPlayer لنفس شاشة الأفلام/المسلسلات): pausePlayback/resumePlayback/
         // seekPlayback/seekByPlayback هاي الأربعة تتصل فقط من مسارات جافاسكربت
         // خاصة بالأفلام/المسلسلات (screen==='player')، البث المباشر ما إله
-        // Pause/Seek حقيقي أصلًا (راجع index.html). فتحويلها لمحرك VLC هون آمن
-        // 100% ولا يحتاج أي تعديل جافاسكربت — تبقى بنفس الاسم القديم.
+        // Pause/Seek حقيقي أصلًا (راجع index.html) — فتحويلها حسب vodUsingExo
+        // آمن 100%: لو شاشة VOD شغّالة بـExoPlayer (المستخدم اختار "ExoPlayer"
+        // بالإعدادات، أو صار تحويل تلقائي بعد فشل VLC)، نوجّه لـexo بدل
+        // vlcPlayer. تبقى بنفس الاسم القديم جافاسكربت-يًا، ما في تعديل مطلوب
+        // بـindex.html لهاي الأربعة.
         @JavascriptInterface
-        fun pausePlayback() { runOnUiThread { try { vlcPlayer?.pause() } catch (ignored: Throwable) { } } }
+        fun pausePlayback() {
+            runOnUiThread {
+                try { if (vodUsingExo) exo?.pause() else vlcPlayer?.pause() } catch (ignored: Throwable) { }
+            }
+        }
         @JavascriptInterface
-        fun resumePlayback() { runOnUiThread { try { vlcPlayer?.play() } catch (ignored: Throwable) { } } }
+        fun resumePlayback() {
+            runOnUiThread {
+                try { if (vodUsingExo) exo?.play() else vlcPlayer?.play() } catch (ignored: Throwable) { }
+            }
+        }
         @JavascriptInterface
-        fun seekPlayback(positionMs: Long) { runOnUiThread { try { vlcPlayer?.time = positionMs } catch (ignored: Throwable) { } } }
+        fun seekPlayback(positionMs: Long) {
+            runOnUiThread {
+                try {
+                    if (vodUsingExo) { exo?.seekTo(positionMs) } else { vlcPlayer?.time = positionMs }
+                } catch (ignored: Throwable) { }
+            }
+        }
         @JavascriptInterface
         fun seekByPlayback(deltaMs: Long) {
             runOnUiThread {
                 try {
-                    val mp = vlcPlayer ?: return@runOnUiThread
-                    val target = (mp.time + deltaMs).coerceAtLeast(0L)
-                    mp.time = target
+                    if (vodUsingExo) {
+                        val p = exo ?: return@runOnUiThread
+                        val target = (p.currentPosition + deltaMs).coerceAtLeast(0L)
+                        p.seekTo(target)
+                    } else {
+                        val mp = vlcPlayer ?: return@runOnUiThread
+                        val target = (mp.time + deltaMs).coerceAtLeast(0L)
+                        mp.time = target
+                    }
                 } catch (ignored: Throwable) { }
+            }
+        }
+        // محرّك ExoPlayer لنفس شاشة الأفلام/المسلسلات (VOD) — اختيار يدوي من
+        // المستخدم بالإعدادات ("Player engine") أو تحويل تلقائي بعد فشل VLC
+        // (راجع window.onPlayerState بـindex.html). نفس بالضبط منطق
+        // startPlayback (البث المباشر) فوق — إعادة استخدام ExoPlayer بين
+        // تشغيلات مختلفة غير موثوقة (نفس الدرس المذكور فوق)، فنبني مشغّل جديد
+        // كل مرة عبر resetExoEngine()+ensurePlayer() بدل الاعتماد على
+        // stop()+setMediaItem() على نفس الـinstance القديم. اسم جديد منفصل
+        // (مش startPlayback نفسه) عمدًا، حتى البث المباشر يضل بالضبط متل ما
+        // كان بدون أي تأثير جانبي من علم vodUsingExo.
+        @JavascriptInterface
+        fun startPlaybackExoVod(url: String) {
+            runOnUiThread {
+                try {
+                    vodUsingExo = true
+                    playerRequestGen++
+                    val myGen = playerRequestGen
+                    stopPosTicker()
+                    try { vlcPlayer?.pause() } catch (ignored: Throwable) { }
+                    try { vlcVideoLayout.visibility = View.GONE } catch (ignored: Throwable) { }
+                    resetExoEngine()
+                    val p = ensurePlayer()
+                    p.setMediaItem(MediaItem.fromUri(url))
+                    p.prepare()
+                    p.playWhenReady = true
+                    if (myGen == playerRequestGen) notifyPlayerState("buffering", null)
+                } catch (e: Exception) {
+                    notifyPlayerState("error", e.message ?: "Could not start playback")
+                }
             }
         }
         @JavascriptInterface
@@ -1241,6 +1302,7 @@ class MainActivity : Activity() {
         fun startPlaybackVlc(url: String) {
             runOnUiThread {
                 try {
+                    vodUsingExo = false
                     stopVlcPosTicker()
                     // نفس درس الصوت/الصورة المتقاطعين (راجع تعليق startPlayback
                     // فوق): لازم نتأكد محرّك اللايف (ExoPlayer) واقف كمان قبل ما

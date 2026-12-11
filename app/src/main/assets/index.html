@@ -1108,7 +1108,7 @@ const SettingsStore = {
     return {
       decoder:'hw', bufferSec:10, quality:'auto',
       subSize:100, subColor:'#ffffff', subDelayMs:0,
-      externalPlayer:'default', liveStreamFormat:'ts',
+      externalPlayer:'default', liveStreamFormat:'ts', vodPlayerEngine:'auto',
       sections:[
         {id:'live',name:'Live',show:true}, {id:'movies',name:'Movies',show:true},
         {id:'series',name:'Series',show:true}, {id:'sports',name:'Sports',show:true}
@@ -1311,6 +1311,19 @@ const EXTERNAL_PLAYERS=['default','external'];
 const EXTERNAL_PLAYER_LABEL={default:'Internal player', external:'External player'};
 const LIVE_STREAM_FORMATS=['ts','hls'];
 const LIVE_STREAM_FORMAT_LABEL={ts:'MPEG-TS', hls:'HLS (m3u8)'};
+// محرّك تشغيل الأفلام/المسلسلات (VOD) — طلب صريح من المستخدم بعد ما شاف
+// مرجع تطبيق منافس فيه خيار "Player engine" بالإعدادات. عندنا أصلًا محرّكين
+// حقيقيين جوا التطبيق (ExoPlayer لللايف، VLC للأفلام/المسلسلات — راجع
+// تعليق MainActivity.startPlaybackVlc)، فما في داعي لإضافة محرّك ثالث
+// (MPV اتفحص واتضح يحتاج مكتبات أصلية مُجمَّعة يدويًا، مخاطرة أعلى بكثير
+// لفائدة متداخلة مع VLC الموجود أصلًا — راجع نقاش مع المستخدم). هاد
+// الإعداد بس بيحدد أي محرّك يجرّب أول (Auto=VLC افتراضيًا، نفس السلوك
+// الحالي المجرّب)، وبغض النظر عن الاختيار، لو المحرّك المختار فشل بأول
+// تشغيل، التطبيق يجرّب المحرّك التاني تلقائيًا مرة وحدة (راجع
+// window.onPlayerState تحت) — هاد بالضبط اللي طلبه المستخدم: "زر تبديل
+// يدوي + تحويل تلقائي عند الفشل".
+const VOD_PLAYER_ENGINES=['auto','vlc','exo'];
+const VOD_PLAYER_ENGINE_LABEL={auto:'Auto (VLC, falls back to ExoPlayer)', vlc:'VLC', exo:'ExoPlayer'};
 function renderPlayerSettings(){
   const s = SettingsStore.load();
   const wrap=$('set_content'); wrap.innerHTML='<h2>Player Settings</h2>';
@@ -1350,6 +1363,13 @@ function renderPlayerSettings(){
     (s.subDelayMs>0?'+':'')+s.subDelayMs+' ms',
     null, (dir)=>{ let n=s.subDelayMs+dir*100; n=Math.max(-5000,Math.min(5000,n)); SettingsStore.set({subDelayMs:n}); renderSetContent(); focusSetContent(); }
   ));
+  wrap.appendChild(srow('Player engine (Movies/Series)', 'Which engine starts playback; the other is tried automatically if it fails',
+    VOD_PLAYER_ENGINE_LABEL[s.vodPlayerEngine||'auto'],
+    ()=>{ const arr=VOD_PLAYER_ENGINES; const i=(arr.indexOf(s.vodPlayerEngine||'auto')+1)%arr.length; SettingsStore.set({vodPlayerEngine:arr[i]}); renderSetContent(); focusSetContent(); },
+    (dir)=>{ const arr=VOD_PLAYER_ENGINES; let i=arr.indexOf(s.vodPlayerEngine||'auto')+dir; if(i<0)i=arr.length-1; if(i>=arr.length)i=0; SettingsStore.set({vodPlayerEngine:arr[i]}); renderSetContent(); focusSetContent(); }
+  ));
+  // EPG time offset يضل آخر صف بالقصد (طلب موثّق بـtest_orbit_epg.py: صفوف
+  // جديدة تُضاف فوقه دايمًا، مش تحته) — "Player engine" فوق هون مباشرة.
   wrap.appendChild(srow('EPG time offset', 'Corrects a provider\'s program guide clock if it runs early/late',
     epgOffsetLabel(s.epgOffsetMinutes),
     null, (dir)=>{ let n=s.epgOffsetMinutes+dir*30; n=Math.max(-720,Math.min(840,n)); SettingsStore.set({epgOffsetMinutes:n}); renderSetContent(); focusSetContent(); }
@@ -3481,7 +3501,37 @@ function handleLiveOverlayKey(e){
    شاشة تشغيل الأفلام/المسلسلات (VOD Player) — نفس مبدأ #liveoverlay
    تمامًا، بس مع شريط تقدّم زمني حقيقي وتحكم Seek (مو بث مباشر)
    ============================================================ */
-const PLAYER = { item:null, fromScreen:'home', state:'idle', errorMsg:null, posMs:0, durMs:0, bufferTimer:null, diag:null, uiHideTimer:null };
+const PLAYER = { item:null, fromScreen:'home', state:'idle', errorMsg:null, posMs:0, durMs:0, bufferTimer:null, diag:null, uiHideTimer:null, engine:null, triedFallback:false };
+// المحرّك التاني (للتحويل التلقائي عند الفشل) — vlc<->exo فقط
+function otherVodEngine(e){ return e==='exo' ? 'vlc' : 'exo'; }
+// يبلّش تشغيل فيلم/مسلسل بمحرّك محدد (vlc أو exo) — يُستخدم عند أول فتح
+// وأيضًا عند التحويل التلقائي للمحرّك التاني بعد فشل الأول
+function startVodEngine(item, url, engine){
+  PLAYER.engine = engine;
+  try{
+    if(engine==='exo' && window.Native && window.Native.startPlaybackExoVod){
+      window.Native.startPlaybackExoVod(url);
+    } else if(window.Native && window.Native.startPlaybackVlc){
+      PLAYER.engine='vlc';
+      window.Native.startPlaybackVlc(url);
+    } else { PLAYER.state='nopreview'; renderPlayer(); return; }
+    const saved=WatchProgress.get(item.id);
+    if(saved && saved.posMs>15000 && window.Native.seekPlayback){
+      try{ window.Native.seekPlayback(saved.posMs); }catch(e){}
+    }
+    armBufferTimeout(PLAYER, ()=>{
+      PLAYER.state='error';
+      PLAYER.errorMsg='Connection is slow or the server is not responding — check your internet or subscription';
+      renderPlayer();
+    });
+  }catch(e){ PLAYER.state='error'; PLAYER.errorMsg=String(e); renderPlayer(); }
+}
+function stopVodEngine(){
+  try{
+    if(PLAYER.engine==='exo'){ if(window.Native && window.Native.stopPlayback) window.Native.stopPlayback(); }
+    else { if(window.Native && window.Native.stopPlaybackVlc) window.Native.stopPlaybackVlc(); }
+  }catch(e){}
+}
 const PLAYER_UI_AUTOHIDE_MS = 4000;
 // يورّي اسم الفيلم/شريط التقدّم فورًا، وبيرتّب إخفاءهم تلقائيًا بعد فترة لو
 // التشغيل مستقر (state==='playing' بدون أي رسالة حالة ظاهرة) — يُستدعى عند
@@ -3507,8 +3557,15 @@ function openPlayer(item){
   // طلب صريح من المستخدم بعد ما شاف مرجع Plex يدمج VLC كمكتبة. البث المباشر
   // (openLiveOverlay تحت) يضل بالضبط متل ما كان (tryLaunchExternalPlayer +
   // Native.startPlayback العادي) — ما لمسناه هاي المرحلة.
+  // محرّك البداية يتحدد من إعداد "Player engine" (راجع renderPlayerSettings):
+  // 'exo' صراحة يبلّش بـExoPlayer، أي شي تاني (auto أو vlc) يبلّش بـVLC —
+  // نفس السلوك المجرّب سابقًا، مع تحويل تلقائي للمحرّك التاني مرة وحدة لو
+  // فشل الأول (راجع window.onPlayerState تحت).
+  let pref='auto'; try{ pref=(SettingsStore.load().vodPlayerEngine)||'auto'; }catch(e){}
+  const initialEngine = pref==='exo' ? 'exo' : 'vlc';
   PLAYER.item=item; PLAYER.fromScreen=screen; PLAYER.state='buffering';
   PLAYER.errorMsg=null; PLAYER.posMs=0; PLAYER.durMs=0; PLAYER.diag=null;
+  PLAYER.triedFallback=false;
   enterFullscreenPlayback();
   screen='player';
   pauseHeroRotation();
@@ -3516,25 +3573,7 @@ function openPlayer(item){
   $('player').classList.remove('ui-hidden');
   renderPlayer();
   showPlayerUi();
-  try{
-    if(window.Native && window.Native.startPlaybackVlc){
-      window.Native.startPlaybackVlc(url);
-      // استكمال تشغيل حقيقي: لو فيه موضع محفوظ لهاد العنصر بالضبط (راجع
-      // closePlayer تحت)، منطلب من المشغّل يقفز له فورًا — هاد يلي بيخلي
-      // صف "Continue Watching" يرجع فعليًا يكمل من نفس المكان، مش بس يفتح
-      // الفيلم من البداية من جديد.
-      const saved=WatchProgress.get(item.id);
-      if(saved && saved.posMs>15000 && window.Native.seekPlayback){
-        try{ window.Native.seekPlayback(saved.posMs); }catch(e){}
-      }
-      armBufferTimeout(PLAYER, ()=>{
-        PLAYER.state='error';
-        PLAYER.errorMsg='Connection is slow or the server is not responding — check your internet or subscription';
-        renderPlayer();
-      });
-    }
-    else { PLAYER.state='nopreview'; renderPlayer(); }
-  }catch(e){ PLAYER.state='error'; PLAYER.errorMsg=String(e); renderPlayer(); }
+  startVodEngine(item, url, initialEngine);
 }
 // نسجّل موضع التوقف الحقيقي هون (مش كل تكة أثناء التشغيل — فقط لما المستخدم
 // يسكر الشاشة فعليًا)، عشان صف "Continue Watching" بالصفحة الرئيسية يرجع
@@ -3550,7 +3589,7 @@ function saveWatchProgress(){
 function closePlayer(){
   clearBufferTimeout(PLAYER);
   if(PLAYER.uiHideTimer){ clearTimeout(PLAYER.uiHideTimer); PLAYER.uiHideTimer=null; }
-  try{ if(window.Native && window.Native.stopPlaybackVlc) window.Native.stopPlaybackVlc(); }catch(e){}
+  stopVodEngine();
   saveWatchProgress();
   $('player').classList.add('off');
   exitFullscreenPlayback();
@@ -3628,6 +3667,23 @@ window.onPlayerState = function(state, errorMsg, posMs, durMs, diag){
     if(changed) renderLiveOverlay(); // لا شريط وقت بشاشة اللايف أصلًا، فتكة الموضع العادية ما بتحتاج أي رسم
   } else if(screen==='player'){
     if(state && state!=='buffering') clearBufferTimeout(PLAYER);
+    // تحويل تلقائي عند الفشل (طلب صريح من المستخدم): لو المحرّك الحالي
+    // أبلغ خطأ ولسا ما جرّبنا المحرّك التاني لهاد التشغيل، نوقف الحالي
+    // ونجرّب التاني مرة وحدة بنفس الرابط، بدل ما نعرض رسالة خطأ فورًا.
+    if(state==='error' && !PLAYER.triedFallback && PLAYER.item){
+      PLAYER.triedFallback = true;
+      const it = PLAYER.item;
+      const nextEngine = otherVodEngine(PLAYER.engine);
+      const creds=CredsStore.load();
+      const url=buildStreamUrl(creds, it.xtream);
+      if(url){
+        stopVodEngine();
+        toast('Playback failed, trying another player engine…');
+        PLAYER.state='buffering'; PLAYER.errorMsg=null; renderPlayer(); showPlayerUi();
+        startVodEngine(it, url, nextEngine);
+        return;
+      }
+    }
     const changed = !!state && state!==PLAYER.state;
     if(state) { PLAYER.state=state; PLAYER.errorMsg=errorMsg; }
     PLAYER.posMs=posMs||0; PLAYER.durMs=durMs||0;
