@@ -1836,14 +1836,37 @@ const AccountInfo = {
 // أدنى، وTMDB بس إضافة فوقها لو انلقت مطابقة.
 const TMDB_API_KEY = '63a0f3bddfd4ec2e10fe73d4c5d87e68';
 const TMDB_IMG_BASE = 'https://image.tmdb.org/t/p/';
+// كاش بسيط بالذاكرة لنتيجة البحث (بالاسم+السنة) — صف Top 10 وشاشة التفاصيل
+// ممكن يطلبوا نفس العنوان أكتر من مرة (مثلاً لما الكتالوج يتحدّث)، فما
+// داعي نكرر نفس طلب الشبكة لـTMDB عشان نفس العنوان مرتين.
+const TMDB_SEARCH_CACHE = new Map();
 const Tmdb = {
   async search(mediaType, title, year){
+    const cacheKey = mediaType+'|'+title+'|'+(year||'');
+    if(TMDB_SEARCH_CACHE.has(cacheKey)) return TMDB_SEARCH_CACHE.get(cacheKey);
     const params = new URLSearchParams({api_key:TMDB_API_KEY, query:title, include_adult:'false'});
     if(year) params.set(mediaType==='tv' ? 'first_air_date_year' : 'year', year);
     const res = await fetch('https://api.themoviedb.org/3/search/'+mediaType+'?'+params.toString());
     if(!res.ok) return null;
     const data = await res.json();
-    return (data && data.results && data.results.length) ? data.results[0] : null;
+    const hit = (data && data.results && data.results.length) ? data.results[0] : null;
+    TMDB_SEARCH_CACHE.set(cacheKey, hit);
+    return hit;
+  },
+  // بوستر عالي الدقة (w780) من TMDB لصف "Top 10" تحديدًا — طلب صريح من
+  // المستخدم: صور صف الهوم كانت غير متناسقة الجودة/القص لأنها تعتمد على
+  // أيقونة المزوّد (stream_icon/cover) يلي جودتها وأبعادها تختلف من قناة
+  // لتانية وغالبًا منخفضة. استدعاء بحث وحيد بس (مش /details الكامل متل
+  // fetchForItem) — أخفّ وأسرع، وكل استدعاء بيفشل بهدوء (null) لو ما انلقت
+  // مطابقة أو فشل الاتصال، فتضل أيقونة المزوّد الأصلية ظاهرة كبديل دائم.
+  async posterFor(item){
+    try{
+      const mediaType = item.kind==='series' ? 'tv' : 'movie';
+      const yearMatch = item.year ? String(item.year).match(/\d{4}/) : null;
+      const year = yearMatch ? yearMatch[0] : null;
+      const hit = await this.search(mediaType, item.name, year);
+      return (hit && hit.poster_path) ? (TMDB_IMG_BASE+'w780'+hit.poster_path) : null;
+    }catch(err){ return null; }
   },
   async details(mediaType, id){
     const params = new URLSearchParams({api_key:TMDB_API_KEY, append_to_response:'credits,videos,external_ids'});
@@ -2088,6 +2111,34 @@ function buildTop10Row(items){
   const ordered = ranked.length>=5 ? ranked.slice().sort((a,b)=>(parseFloat(b.rating)||0)-(parseFloat(a.rating)||0)) : pool;
   return {id:'top10', title:'Top 10', items:ordered.slice(0,10)};
 }
+// تحسين جودة/تناسق صور صف Top 10 تحديدًا — طلب صريح من المستخدم (صورة
+// حقيقية من جهازه: بوسترات الصف غير متناسقة الحجم/القص لأنها أيقونة
+// المزوّد الخام stream_icon/cover، يلي جودتها وأبعادها تختلف كتير من قناة
+// لتانية). الحجم/القص نفسهم أصلًا موحّدين بالـCSS (.card .poster: عرض ثابت
+// 168px + aspect-ratio:2/3 + background-size:cover) — المشكلة فعليًا هي
+// مصدر الصورة نفسه. هون منستبدلها، بس لصف Top 10 (10 عناصر بالحد الأقصى،
+// مش كل صفوف الهوم) ببوستر TMDB الرسمي عالي الدقة (w780) لما تنلقى مطابقة،
+// بدون ما نوقف أو نبطّئ عرض الصف نفسه (البطاقات تظهر فورًا بالأيقونة
+// الأصلية، وتتحدث بهدوء إذا انلقت صورة أفضل — فشل TMDB بهدوء = تبقى
+// الأيقونة الأصلية كما هي، بدون أي كسر بالواجهة).
+function enrichTop10Posters(row){
+  if(!row || !row.items) return;
+  row.items.forEach((it, i)=>{
+    if(it.kind!=='movie' && it.kind!=='series') return;
+    Tmdb.posterFor(it).then(hiRes=>{
+      if(!hiRes) return;
+      if(homeRows[0]!==row) return; // الصف تبدّل (كتالوج جديد تحمّل) قبل ما يوصل الجواب — نتجاهله
+      it.poster=hiRes;
+      const sc=$('rsc_0'); const card=sc && sc.children[i];
+      const posterEl = card && card.querySelector('.poster');
+      if(!posterEl) return;
+      posterEl.style.backgroundImage = POSTER_LOADING_BG;
+      posterEl.classList.remove('img-loaded');
+      posterEl.dataset.src = hiRes;
+      LazyImg.loadNow(posterEl);
+    }).catch(()=>{});
+  });
+}
 
 function xtreamVodToItem(v){
   return {
@@ -2182,7 +2233,7 @@ async function loadHomePreviewRows(creds, vodCats, seriesCats){
     const movieItems=(vodStreams||[]).slice(0,20).map(xtreamVodToItem);
     const seriesItems=(seriesList||[]).slice(0,20).map(xtreamSeriesToItem);
     const top10Row=buildTop10Row([...movieItems, ...seriesItems]);
-    if(top10Row) homeRows[0]=top10Row;
+    if(top10Row){ homeRows[0]=top10Row; enrichTop10Posters(top10Row); }
     homeRows[1]=buildContinueWatchingRow([...movieItems, ...seriesItems]);
     if(movieItems.length) homeRows[2]={id:'trending', title:'Latest Movies', items:movieItems};
     if(seriesItems.length) homeRows[3]={id:'popular', title:'Latest Series', items:seriesItems};
