@@ -1503,17 +1503,31 @@ function pinSubmit(){
 }
 
 /* ---------------- Network / Speed Test ----------------
-   ما في سيرفر خاص فينا بعد، فهاد القياس فعليًا لسرعة الإنترنت العامة عبر
-   ملف اختبار من شبكة توزيع محتوى عامة (Cloudflare) — مش "سرعة الاتصال
-   بالسيرفر" تحديدًا، لحد ما يصير عنا سيرفر حقيقي. تصريح صريح، مش تخمين. */
+   طلب صريح من المستخدم: زر "Speed test" كان موجود بس مربوط بس بقياس سرعة
+   إنترنت عامة (ملف اختبار من Cloudflare) — مش فعليًا مفيد لمعرفة هل
+   المشكلة من النت العام أو من سيرفر مزوّد الاشتراك (Xtream) نفسه. ضفنا
+   "Server speed test" ثاني يقيس فعليًا ضد سيرفر المستخدم الحقيقي (نفس
+   بيانات تسجيل الدخول المحفوظة) — زمن استجابة السيرفر + سرعة تحميل فعلية
+   من قناة لايف حقيقية عنده، عبر نفس بروكسي proxy.local المستخدم أصلًا
+   لكل طلبات Xtream API (راجع Xtream.rawFetch وMainActivity.shouldInterceptRequest
+   — ضروري لأن أغلب سيرفرات Xtream ما بترجع ترويسات CORS). كلا الاختبارين
+   هلأ إلهم سقف زمني صريح (كانوا بدون أي مهلة قبل هيك — لو الاتصال "تعلّق"
+   فعليًا بدل ما يفشل بسرعة، الزر كان يضل عالق على "Testing…" للأبد بدون
+   أي رسالة، وهيك بالضبط كان يبدو للمستخدم إنه "موجود بس ما بيشتغل"). */
 function renderNetworkSettings(){
   const wrap=$('set_content'); wrap.innerHTML='<h2>Network</h2>';
-  wrap.appendChild(srow('Speed test', 'Measures your general internet speed (no ORBIT server yet)', '',
+  wrap.appendChild(srow('Internet speed test', 'Measures your general internet speed (Cloudflare, not your IPTV server)', '',
     ()=>runSpeedTest()
   ));
   const res=document.createElement('div'); res.className='st_result'; res.id='st_result';
   res.textContent='Not tested yet';
   $('set_content').appendChild(res);
+  wrap.appendChild(srow('Server speed test', 'Measures your real connection speed to your IPTV provider\'s server', '',
+    ()=>runServerSpeedTest()
+  ));
+  const sres=document.createElement('div'); sres.className='st_result'; sres.id='st_result_server';
+  sres.textContent='Not tested yet';
+  $('set_content').appendChild(sres);
   const epgSub = EpgStore.lastImportTs() ? 'Last updated: '+new Date(EpgStore.lastImportTs()).toLocaleString() : 'Never updated yet';
   wrap.appendChild(srow('Refresh program guide (EPG)', epgSub, EpgStore.importing?'Updating…':'',
     ()=>{ const creds=CredsStore.load(); if(!creds){ toast('Log in first'); return; } EpgStore.startImportIfNeeded(creds, true); toast('Refreshing program guide in the background…'); renderSetContent(); focusSetContent(); }
@@ -1607,12 +1621,81 @@ async function runSpeedTest(){
   const bytes=15000000;
   const t0=performance.now();
   try{
-    const r=await fetch('https://speed.cloudflare.com/__down?bytes='+bytes, {cache:'no-store'});
-    const buf=await r.arrayBuffer();
+    const work=(async()=>{
+      const r=await fetch('https://speed.cloudflare.com/__down?bytes='+bytes, {cache:'no-store'});
+      return await r.arrayBuffer();
+    })();
+    // سقف زمني صريح (كان ناقص قبل هيك): لو الاتصال تعلّق فعليًا (شائع لو
+    // الشبكة بتحجب/تخنق هاد النوع من الروابط) بدل ما يفشل بسرعة، الزر
+    // كان يضل عالق "Testing…" للأبد بلا أي رسالة
+    const timeout=new Promise((_,rej)=>setTimeout(()=>rej(new Error('Timed out — your connection may be blocking or throttling this test')), 12000));
+    const buf=await Promise.race([work, timeout]);
     const secs=(performance.now()-t0)/1000;
     const mbps=((buf.byteLength*8)/1e6/secs).toFixed(1);
     el.textContent=mbps+' Mbps';
-  }catch(e){ el.textContent='Speed test failed — check your internet connection.'; }
+  }catch(e){ el.textContent='Speed test failed: '+(e && e.message ? e.message : 'check your internet connection'); }
+}
+// يختار قناة لايف حقيقية من حساب المستخدم فعليًا (أول تصنيف متوفر، أول
+// قناة فيه) لقياس السرعة ضدها — بدل ما يفترض رقم stream_id ثابت. يستخدم
+// التصنيفات المخزّنة محليًا (CatalogStore) لو موجودة، وإلا يجيبها فورًا
+async function pickSampleLiveStreamUrl(creds){
+  let catId='';
+  const cat=CatalogStore.load();
+  if(cat && cat.liveCats && cat.liveCats.length){
+    catId=String(cat.liveCats[0].category_id||'');
+  } else {
+    const cats=await Xtream.liveCategories(creds);
+    if(cats && cats.length) catId=String(cats[0].category_id||'');
+  }
+  const streams=await Xtream.liveStreams(creds, catId);
+  if(!streams || !streams.length) throw new Error('No live channels found on your account yet');
+  return Xtream.streamUrlLive(creds, streams[0].stream_id, 'ts');
+}
+// يقرأ من جسم الاستجابة بمهلة قصوى لكل قراءة لحالها (مش بس إجمالية) —
+// قناة لايف حقيقية ما إلها "نهاية" أصلًا، فلو الاتصال "تعلّق" فعليًا
+// (صفر بايت جديدة تمامًا، لا خطأ ولا نجاح) بدل الحلقة تنتظر للأبد
+function readWithTimeout(reader, ms){
+  return Promise.race([
+    reader.read(),
+    new Promise((_,rej)=>setTimeout(()=>rej(new Error('stream stalled')), ms))
+  ]);
+}
+// اختبار سرعة حقيقي ضد سيرفر المستخدم نفسه (طلب صريح من المستخدم: "Speed
+// test" الموجود كان بس لسرعة الإنترنت العامة وما إله علاقة فعلية بسيرفر
+// الاشتراك). يقيس (1) زمن استجابة السيرفر لحد أول بايت يوصل من قناة لايف
+// حقيقية، و(2) سرعة تحميل فعلية لـ5 ثواني من نفس القناة — كله عبر نفس
+// بروكسي proxy.local المستخدم أصلًا لكل طلبات Xtream (ضروري لتفادي رفض
+// CORS من سيرفرات Xtream العادية، راجع Xtream.rawFetch).
+async function runServerSpeedTest(){
+  const el=$('st_result_server'); if(!el) return;
+  const creds=CredsStore.load();
+  if(!creds){ toast('Log in first'); return; }
+  el.textContent='Testing…';
+  try{
+    const t0=performance.now();
+    const streamUrl=await pickSampleLiveStreamUrl(creds);
+    const r=await Xtream.rawFetch(streamUrl);
+    const pingMs=Math.round(performance.now()-t0);
+    if(!r.ok){ el.textContent='Server responded in '+pingMs+'ms, but the channel returned HTTP '+r.status; return; }
+    if(!r.body || !r.body.getReader){ el.textContent='Server responded in '+pingMs+'ms (streaming speed test not supported on this device)'; return; }
+    const reader=r.body.getReader();
+    const DURATION_MS=5000;
+    const testStart=performance.now();
+    let bytes=0;
+    while(true){
+      if(performance.now()-testStart>=DURATION_MS) break;
+      let chunk;
+      try{ chunk=await readWithTimeout(reader, 4000); }
+      catch(e){ break; } // الاتصال تعلّق — نوقف ونعرض اللي انقاس لحد هلأ
+      if(chunk.done) break;
+      bytes += chunk.value ? chunk.value.byteLength : 0;
+    }
+    try{ await reader.cancel(); }catch(e){}
+    const secs=(performance.now()-testStart)/1000;
+    if(bytes<=0){ el.textContent='Server responded in '+pingMs+'ms, but no stream data came through — try again'; return; }
+    const mbps=((bytes*8)/1e6/secs).toFixed(1);
+    el.textContent='Server ping: '+pingMs+'ms • Stream speed: '+mbps+' Mbps';
+  }catch(e){ el.textContent='Server speed test failed: '+(e && e.message ? e.message : 'error'); }
 }
 
 function renderSetContent(){
