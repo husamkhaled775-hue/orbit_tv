@@ -642,6 +642,10 @@
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 010 18M12 3a14 14 0 000 18"/></svg>
       <span class="lbl">Sports</span>
     </div>
+    <div class="navbtn" data-a="refresh" tabindex="-1">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 10-2.6 6.4"/><path d="M21 5v6h-6"/></svg>
+      <span class="lbl">Refresh</span>
+    </div>
     <div class="navbtn" data-a="settings" tabindex="-1" style="margin-top:auto">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.34 1.87l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.7 1.7 0 00-1.87-.34 1.7 1.7 0 00-1 1.55V21a2 2 0 11-4 0v-.09a1.7 1.7 0 00-1-1.55 1.7 1.7 0 00-1.87.34l-.06.06a2 2 0 11-2.83-2.83l.06-.06a1.7 1.7 0 00.34-1.87 1.7 1.7 0 00-1.55-1H3a2 2 0 110-4h.09a1.7 1.7 0 001.55-1 1.7 1.7 0 00-.34-1.87l-.06-.06a2 2 0 112.83-2.83l.06.06a1.7 1.7 0 001.87.34H9a1.7 1.7 0 001-1.55V3a2 2 0 114 0v.09a1.7 1.7 0 001 1.55 1.7 1.7 0 001.87-.34l.06-.06a2 2 0 112.83 2.83l-.06.06a1.7 1.7 0 00-.34 1.87V9a1.7 1.7 0 001.55 1H21a2 2 0 110 4h-.09a1.7 1.7 0 00-1.55 1z"/></svg>
       <span class="lbl">Settings</span>
@@ -1030,6 +1034,7 @@ function activateCurrent(){
       if(!ids) toast('No sport categories detected yet — open Live TV once to load your channel list');
       else openBrowse('live', '', 'Sport', ids);
     }
+    else if(a==='refresh'){ refreshCatalogAndCleanup(); }
     else toast('"'+a+'" — coming in a later step');
     return;
   }
@@ -1161,6 +1166,13 @@ function applySectionsToSidebar(){
     btn.classList.toggle('hidden-section', !sec.show);
     nav.insertBefore(btn, settingsBtn);
   });
+  // زر "Refresh" (طلب صريح من المستخدم: صف جديد بالقائمة الجانبية تحت
+  // Sport مباشرة) مش جزء من s.sections (ما إله خيار إخفاء/إعادة ترتيب)،
+  // فما بيتحرك بالـforEach فوق — لازم نثبّته هون صراحة آخر عنصر قبل
+  // Settings، حتى يضل دايمًا تحت آخر قسم ظاهر (Sport بالترتيب الافتراضي)
+  // مهما غيّر المستخدم ترتيب الأقسام فوق
+  const refreshBtn = nav.querySelector('.navbtn[data-a="refresh"]');
+  if(refreshBtn) nav.insertBefore(refreshBtn, settingsBtn);
 }
 
 const SET = { cat:'player', sideIdx:0, contentFoc:0, pin:{ mode:null, buf:'', firstEntry:'', r:0, c:0 } };
@@ -2381,6 +2393,44 @@ async function loadCatalog(creds){
     await loadHomePreviewRows(creds, vodCats, seriesCats);
   }catch(err){
     toast('Could not load your catalog: '+(err && err.message ? err.message : 'network error'));
+  }
+}
+// زر "Refresh" بالقائمة الجانبية (طلب صريح من المستخدم: ينظف ملفات/بيانات
+// مهملة متراكمة مع كثرة الاستخدام ويعمل "انعاش" يزيد السرعة — وبدون أي
+// تأثير على بيانات تسجيل الدخول/الاشتراك نفسها، نفس اللي أكّده المستخدم).
+// لا يلمس CredsStore إطلاقًا — فقط:
+// 1) يمسح كتالوج القنوات/الأفلام/المسلسلات المحفوظ محليًا (SQLite) لكل
+//    نوع، فالمرة الجاية يلي يفتح فيها Live/Movies/Series يستورد نسخة
+//    جديدة فعليًا من السيرفر (نفس آلية الاستيراد الأول تمامًا — راجع
+//    startBrowseData: cached<=0 بعد المسح يفعّل الاستيراد تلقائيًا)،
+//    فأي قنوات/أفلام شالها مزوّد الاشتراك ما تضل عالقة محليًا للأبد.
+// 2) يقصّ سجل "متابعة المشاهدة" (WatchProgress) لآخر 300 عنصر بس حسب
+//    آخر وقت مشاهدة — هاد كان بيتراكم بلا حد أقصى مع الاستخدام الطويل.
+// 3) يعيد جلب قوائم التصنيفات ويحدّث صفوف الهوم (نفس loadCatalog المستخدمة
+//    أول تسجيل دخول) حتى الواجهة تعكس أي تصنيفات جديدة/محذوفة فورًا.
+async function refreshCatalogAndCleanup(){
+  const creds=CredsStore.load();
+  if(!creds){ toast('Log in first'); return; }
+  toast('Refreshing catalog…');
+  try{
+    if(window.Native && window.Native.clearCatalog){
+      ['live','vod','series'].forEach(t=>{ try{ window.Native.clearCatalog(t); }catch(e){} });
+    }
+    try{
+      const map = WatchProgress.load();
+      const keys = Object.keys(map);
+      if(keys.length>300){
+        const entries = keys.map(k=>({k, ts:(map[k]&&map[k].ts)||0}));
+        entries.sort((a,b)=>b.ts-a.ts);
+        const trimmed={};
+        entries.slice(0,300).forEach(e=>{ trimmed[e.k]=map[e.k]; });
+        WatchProgress.save(trimmed);
+      }
+    }catch(e){}
+    await loadCatalog(creds);
+    toast('Catalog refreshed — open Live/Movies/Series to load the fresh copy');
+  }catch(e){
+    toast('Refresh failed: '+(e && e.message ? e.message : 'error'));
   }
 }
 
