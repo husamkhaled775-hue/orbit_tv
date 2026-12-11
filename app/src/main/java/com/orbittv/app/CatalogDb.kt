@@ -77,6 +77,30 @@ class CatalogDb(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "orbit_
         } catch (e: Exception) { 0L }
     }
 
+    // بلاغ حقيقي من المستخدم: فتح قسم Live/Movies/Series حاسس إنه بطيء، بدو
+    // "يدخل فورًا". السبب الحقيقي: buildBrowseCatList() بـindex.html كانت
+    // تنادي catalogCount() (الدالة فوق) مرة منفصلة لكل تصنيف — باشتراكات
+    // IPTV الحقيقية ممكن يوصل عدد التصنيفات لمئات (خصوصًا Live)، وكل نداء
+    // جافاسكربت->Java عبر جسر WebView إله كلفة ثابتة حقيقية (مش بس كلفة
+    // استعلام SQLite نفسه، يلي مفهرس وسريع أصلًا)، فمئات النداءات المتتالية
+    // بالخيط الرئيسي (UI thread) قبل أي رسم فعلي = تجميد محسوس عند الفتح.
+    // الحل: استعلام GROUP BY وحيد يرجّع عدد كل تصنيف دفعة وحدة، بدل نداء
+    // منفصل لكل تصنيف — من N+1 نداء إلى نداء وحيد.
+    fun countsByCategory(type: String): Map<String, Long> {
+        val out = HashMap<String, Long>()
+        try {
+            readableDatabase.rawQuery(
+                "SELECT category_id, COUNT(*) FROM items WHERE type=? GROUP BY category_id",
+                arrayOf(type)
+            ).use { c ->
+                while (c.moveToNext()) {
+                    out[c.getString(0) ?: ""] = c.getLong(1)
+                }
+            }
+        } catch (e: Exception) { }
+        return out
+    }
+
     private fun whereFor(type: String, categoryIdsCsv: String?, search: String?): Pair<String, Array<String>> {
         val where = StringBuilder("type=?")
         val args = mutableListOf(type)

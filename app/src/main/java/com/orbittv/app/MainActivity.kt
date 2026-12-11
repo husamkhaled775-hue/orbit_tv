@@ -876,6 +876,17 @@ class MainActivity : Activity() {
                 catalogDb.count(type, catArg, searchArg)
             } catch (e: Exception) { 0L }
         }
+        // استعلام وحيد يرجّع عدد كل تصنيف دفعة وحدة (راجع تعليق
+        // CatalogDb.countsByCategory لسبب الإضافة) — بدّل بيه buildBrowseCatList
+        // بـindex.html بدل ما تنادي catalogCount أعلاه مرة لكل تصنيف
+        @JavascriptInterface
+        fun catalogCountsByCategory(type: String): String {
+            return try {
+                val obj = org.json.JSONObject()
+                catalogDb.countsByCategory(type).forEach { (catId, n) -> obj.put(catId, n) }
+                obj.toString()
+            } catch (e: Exception) { "{}" }
+        }
         @JavascriptInterface
         fun clearCatalog(type: String) { try { catalogDb.clearType(type) } catch (e: Exception) { } }
 

@@ -2680,6 +2680,23 @@ function nativeQueryCatalog(type, categoryIds, search, offset, limit){
   });
   return filtered.slice(offset, offset+limit);
 }
+// عدد كل تصنيف دفعة وحدة (استعلام SQLite GROUP BY وحيد بـCatalogDb.
+// countsByCategory) بدل نداء جسر WebView منفصل لكل تصنيف — بلاغ حقيقي من
+// المستخدم إنه فتح قسم Live/Movies/Series حاسس بطيء وبدو "يدخل فورًا".
+// السبب الحقيقي المؤكد بقراءة الكود: buildBrowseCatList() تحت كانت تنادي
+// nativeCatalogCount لكل تصنيف لحاله — اشتراكات IPTV حقيقية ممكن توصل
+// لمئات التصنيفات (خصوصًا Live)، ومئات نداءات جسر Java/جافاسكربت المتتالية
+// بالخيط الرئيسي قبل أي رسم = تجميد محسوس بالضبط لحظة كبسة Live/Movies/
+// Series. هلأ نداء وحيد بدل N نداء.
+function nativeCategoryCounts(type){
+  if(window.Native && window.Native.catalogCountsByCategory){
+    try{ return JSON.parse(window.Native.catalogCountsByCategory(type)||'{}'); }catch(e){ return {}; }
+  }
+  const all=(window.__TEST_CATALOG__ && window.__TEST_CATALOG__[type]) || [];
+  const out={};
+  all.forEach(r=>{ const id=String(r.category_id||''); out[id]=(out[id]||0)+1; });
+  return out;
+}
 function nativeCatalogCount(type, categoryIds, search){
   if(window.Native && window.Native.catalogCount){
     try{ return Number(window.Native.catalogCount(type, categoryIds||'', search||''))||0; }catch(e){ return 0; }
@@ -2730,12 +2747,18 @@ function buildBrowseCatList(){
   const raw=catalogTypeCats(BROWSE.type)
     .filter(c=>!BROWSE.catFilter || BROWSE.catFilter.has(String(c.category_id||'')))
     .filter(c=>!hideSport || !isSportCategory(c));
-  const allIds = BROWSE.catFilter ? Array.from(BROWSE.catFilter).join(',') : (hideSport ? liveNonSportCatIds().join(',') : '');
-  const list=[{id:'', name:'All', count:nativeCatalogCount(BROWSE.type, allIds)}];
+  // نداء وحيد لكل الأعداد دفعة وحدة (راجع تعليق nativeCategoryCounts فوق)
+  // بدل نداء منفصل لكل تصنيف — هاد بالضبط إصلاح بطء فتح القسم
+  const counts = nativeCategoryCounts(BROWSE.type);
+  const countFor = (id)=> counts[id]||0;
+  const relevantIds = BROWSE.catFilter ? Array.from(BROWSE.catFilter)
+    : (hideSport ? liveNonSportCatIds() : Object.keys(counts));
+  const allCount = relevantIds.reduce((sum,id)=> sum + countFor(id), 0);
+  const list=[{id:'', name:'All', count:allCount}];
   raw.forEach(c=>{
     const id=String(c.category_id||'');
     if(!id) return;
-    list.push({id, name:c.category_name||('#'+id), count:nativeCatalogCount(BROWSE.type, id)});
+    list.push({id, name:c.category_name||('#'+id), count:countFor(id)});
   });
   return list;
 }
