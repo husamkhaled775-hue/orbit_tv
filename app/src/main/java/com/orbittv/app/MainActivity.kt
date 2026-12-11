@@ -24,6 +24,7 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
@@ -784,6 +785,20 @@ class MainActivity : Activity() {
         web.post { web.requestFocus() }
     }
 
+    // تحويل كود لغة ISO (en/ar/spa...) لاسم مفهوم للمستخدم (English/العربية/...)
+    // — يُستخدم بس لمسارات ExoPlayer (VLC أصلًا بيرجع اسم لغة جاهز بـ
+    // TrackDescription.name عبر libVLC نفسها). لو ما قدرنا نفهم الكود، نرجع
+    // الكود الخام زي ما هو (أحسن من "Unknown" لكل شي أو قائمة فاضية).
+    private fun languageLabelFor(languageCode: String?, fallbackLabel: String?): String {
+        if (!fallbackLabel.isNullOrBlank()) return fallbackLabel
+        if (languageCode.isNullOrBlank() || languageCode.equals("und", ignoreCase = true)) return "Unknown"
+        return try {
+            val loc = java.util.Locale.forLanguageTag(languageCode)
+            val name = loc.displayName
+            if (name.isNullOrBlank() || name.equals(languageCode, ignoreCase = true)) languageCode else name
+        } catch (e: Exception) { languageCode }
+    }
+
     // ---------------- جسر الجافاسكربت (Native) ----------------
     // حاليًا: تخزين/قراءة/مسح بيانات تسجيل دخول Xtream (مشفّرة)، وإظهار/إخفاء
     // لوحة المفاتيح البرمجية بشكل صريح فقط (أبدًا من مجرّد تظليل تنقّل بالريموت
@@ -1180,6 +1195,148 @@ class MainActivity : Activity() {
                         val mp = vlcPlayer ?: return@runOnUiThread
                         val target = (mp.time + deltaMs).coerceAtLeast(0L)
                         mp.time = target
+                    }
+                } catch (ignored: Throwable) { }
+            }
+        }
+        // ---------------- الترجمة ومسار الصوت أثناء تشغيل فيلم/مسلسل ----------------
+        // طلب صريح من المستخدم (فيديو مرجعي من تطبيق/جهاز تاني تمامًا، أكّد هو
+        // بنفسه إنه مش ALARRAB 8K): قائمة لاختيار الترجمة (Subtitles) ومسار
+        // الصوت (Audio) أثناء التشغيل. منقرأ المسارات الحقيقية الموجودة فعليًا
+        // بالملف نفسه (مش مخترعة من عندنا) من أي محرّك شغّال حاليًا — vodUsingExo
+        // بيحدد ExoPlayer أو VLC، نفس آلية pausePlayback/seekPlayback فوق
+        // بالضبط. الـid يرجع كنص دايمًا عشان نميّز شكل ExoPlayer (groupIndex:
+        // trackIndex) عن رقم VLC الخام (ممكن يكون سالب لمعنى "تعطيل").
+        @JavascriptInterface
+        fun listSubtitleTracks(): String {
+            return try {
+                val arr = org.json.JSONArray()
+                if (vodUsingExo) {
+                    val tracks = exo?.currentTracks
+                    var anySelected = false
+                    tracks?.groups?.forEachIndexed { gi, g ->
+                        if (g.type == C.TRACK_TYPE_TEXT) {
+                            for (ti in 0 until g.length) {
+                                val fmt = g.getTrackFormat(ti)
+                                val sel = g.isTrackSelected(ti)
+                                if (sel) anySelected = true
+                                val obj = org.json.JSONObject()
+                                obj.put("id", "$gi:$ti")
+                                obj.put("label", languageLabelFor(fmt.language, fmt.label))
+                                obj.put("selected", sel)
+                                arr.put(obj)
+                            }
+                        }
+                    }
+                    // ExoPlayer ما بيرجع "Off" ضمن قائمة المسارات تلقائيًا (بعكس
+                    // VLC تحت يلي دايمًا بيحط "Disable" جاهزة بقائمته) — نضيفها
+                    // إحنا يدويًا حتى يقدر المستخدم يوقف الترجمة لو حابب.
+                    if (arr.length() > 0) {
+                        val off = org.json.JSONObject()
+                        off.put("id", "off")
+                        off.put("label", "Off")
+                        off.put("selected", !anySelected)
+                        val withOff = org.json.JSONArray()
+                        withOff.put(off)
+                        for (i in 0 until arr.length()) withOff.put(arr.get(i))
+                        return withOff.toString()
+                    }
+                } else {
+                    val mp = vlcPlayer
+                    val current = mp?.spuTrack ?: -1
+                    mp?.spuTracks?.forEach { t ->
+                        val obj = org.json.JSONObject()
+                        obj.put("id", t.id.toString())
+                        obj.put("label", t.name ?: "Unknown")
+                        obj.put("selected", t.id == current)
+                        arr.put(obj)
+                    }
+                }
+                arr.toString()
+            } catch (e: Exception) { "[]" }
+        }
+        @JavascriptInterface
+        fun setSubtitleTrack(id: String) {
+            runOnUiThread {
+                try {
+                    if (vodUsingExo) {
+                        val p = exo ?: return@runOnUiThread
+                        if (id == "-1" || id == "off") {
+                            p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
+                                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+                                .clearOverridesOfType(C.TRACK_TYPE_TEXT)
+                                .build()
+                        } else {
+                            val parts = id.split(":")
+                            if (parts.size == 2) {
+                                val gi = parts[0].toIntOrNull() ?: return@runOnUiThread
+                                val ti = parts[1].toIntOrNull() ?: return@runOnUiThread
+                                val group = p.currentTracks.groups.getOrNull(gi) ?: return@runOnUiThread
+                                p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
+                                    .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                                    .setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, ti))
+                                    .build()
+                            }
+                        }
+                    } else {
+                        val mp = vlcPlayer ?: return@runOnUiThread
+                        val tid = id.toIntOrNull() ?: -1
+                        mp.setSpuTrack(tid)
+                    }
+                } catch (ignored: Throwable) { }
+            }
+        }
+        @JavascriptInterface
+        fun listAudioTracks(): String {
+            return try {
+                val arr = org.json.JSONArray()
+                if (vodUsingExo) {
+                    val tracks = exo?.currentTracks
+                    tracks?.groups?.forEachIndexed { gi, g ->
+                        if (g.type == C.TRACK_TYPE_AUDIO) {
+                            for (ti in 0 until g.length) {
+                                val fmt = g.getTrackFormat(ti)
+                                val obj = org.json.JSONObject()
+                                obj.put("id", "$gi:$ti")
+                                obj.put("label", languageLabelFor(fmt.language, fmt.label))
+                                obj.put("selected", g.isTrackSelected(ti))
+                                arr.put(obj)
+                            }
+                        }
+                    }
+                } else {
+                    val mp = vlcPlayer
+                    val current = mp?.audioTrack ?: -1
+                    mp?.audioTracks?.forEach { t ->
+                        val obj = org.json.JSONObject()
+                        obj.put("id", t.id.toString())
+                        obj.put("label", t.name ?: "Unknown")
+                        obj.put("selected", t.id == current)
+                        arr.put(obj)
+                    }
+                }
+                arr.toString()
+            } catch (e: Exception) { "[]" }
+        }
+        @JavascriptInterface
+        fun setAudioTrack(id: String) {
+            runOnUiThread {
+                try {
+                    if (vodUsingExo) {
+                        val p = exo ?: return@runOnUiThread
+                        val parts = id.split(":")
+                        if (parts.size == 2) {
+                            val gi = parts[0].toIntOrNull() ?: return@runOnUiThread
+                            val ti = parts[1].toIntOrNull() ?: return@runOnUiThread
+                            val group = p.currentTracks.groups.getOrNull(gi) ?: return@runOnUiThread
+                            p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
+                                .setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, ti))
+                                .build()
+                        }
+                    } else {
+                        val mp = vlcPlayer ?: return@runOnUiThread
+                        val tid = id.toIntOrNull() ?: return@runOnUiThread
+                        mp.setAudioTrack(tid)
                     }
                 } catch (ignored: Throwable) { }
             }
