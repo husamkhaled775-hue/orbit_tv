@@ -90,7 +90,13 @@
      (.hbg_blur) نفس الصورة لكن مكبّرة ومموّهة (blur) تملي باقي الصندوق
      بدل ما يضل فراغ فاضي حوالين الصورة — نفس أسلوب "خلفية مموّهة" المعتمد
      بتطبيقات كتير لصور عمودية داخل بانر أفقي.*/
-  #hero{position:relative;width:100%;height:40vh;min-height:280px;overflow:hidden;flex-shrink:0}
+  /* طلب صريح من المستخدم (صورة مرجعية ثانية ومعاينة محلية وافق عليها):
+     بدو البانر يكبر وينزل لتحت لقرب صف Top 10، مش يضل قصير زي قبل (40vh)
+     — هلأ إنه الصورة الخلفية حقيقية أفقية (backdrop) مش بوستر عمودي، صندوق
+     أطول بيقلّل القص العمودي ويبيّن الشخصيات بشكل أكمل بدل ما يعيد نفس
+     مشكلة التكبير/القص القديمة (يلي كانت بسبب صورة عمودية بصندوق عريض،
+     مش بسبب الارتفاع بحد ذاته). */
+  #hero{position:relative;width:100%;height:54vh;min-height:400px;overflow:hidden;flex-shrink:0}
   #hero .hbg{position:absolute;inset:0;transition:opacity .5s ease;opacity:1}
   #hero .hbg_blur{position:absolute;inset:-5%;background-size:cover;background-position:center;
     filter:blur(28px) brightness(.5);transform:scale(1.08)}
@@ -104,7 +110,13 @@
      enrichHeroPosters/Tmdb.backdropFor: لما تنلقى صورة خلفية أفقية حقيقية
      من TMDB، منستخدم طبقة وحدة بس تملي الصندوق بالكامل (cover) زي الصورة
      المرجعية بالضبط؛ ولو ما انلقت، نرجع لنفس أسلوب الطبقتين كبديل. */
-  #hero .hbg_backdrop{position:absolute;inset:0;background-size:cover;background-position:center;
+  /* موضع عمودي منحاز لفوق شوي (center 15%) مش center تمامًا — طلب صريح من
+     المستخدم (صورة حقيقية من جهازه): الوجه كان يتقص من فوق لما يكون قريب
+     من حافة صورة TMDB العلوية (شائع جدًا بتأليف صور backdrop)، لأنه
+     center العادي بيقص بالتساوي من فوق وتحت. 15% بتسيب مساحة أكبر فوق
+     قبل القص فيضل الوجه كامل بأغلب الحالات، مؤكّد بمعاينة محلية (صورة
+     اصطناعية فيها دائرة "FACE" بنفس موضع الوجه النموذجي بصور backdrop). */
+  #hero .hbg_backdrop{position:absolute;inset:0;background-size:cover;background-position:center 15%;
     background-repeat:no-repeat}
   #hero .hgrad{position:absolute;inset:0;
     background:linear-gradient(0deg,var(--bg) 0%,rgba(11,12,16,.2) 55%,rgba(11,12,16,.55) 100%),
