@@ -829,6 +829,25 @@ function updateHeroFromCatalog(movieItems, seriesItems){
   if(!real.length) return;
   heroList=real;
   if(zone==='nav') startHeroRotation();
+  enrichHeroPosters(real);
+}
+// نفس تحسين صف Top 10 بالضبط (راجع enrichTop10Posters تحت)، بس لعناصر
+// البانر الدوّار فوق الهوم — طلب صريح من المستخدم: صور البانر بدها نفس
+// المقاس ووضوح الصورة وتبيّن شخصيات الأبطال، مش أيقونة المزوّد الخام
+// يلي جودتها وأبعادها تختلف من عنصر لتاني. لو العنصر المُحدَّث هو نفسه
+// المعروض حاليًا بالبانر، نعيد رسمه فورًا بالصورة الأوضح بدل ما ننتظر
+// الدورة التالية (6 ثواني).
+function enrichHeroPosters(list){
+  if(!list) return;
+  list.forEach(it=>{
+    if(it.kind!=='movie' && it.kind!=='series') return;
+    Tmdb.posterFor(it).then(hiRes=>{
+      if(!hiRes) return;
+      if(heroList!==list) return; // كتالوج/بانر تبدّل قبل ما يوصل الجواب
+      it.poster=hiRes;
+      if(heroList[heroIdx]===it) renderHeroFor(it);
+    }).catch(()=>{});
+  });
 }
 
 /* ---------------- رسم الصفوف ---------------- */
