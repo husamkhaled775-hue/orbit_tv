@@ -4416,11 +4416,38 @@ window.onNativeMediaKey = function(androidKeyCode, action){
 // كان سلوك المحرك مع vh، البانر رح ياخد فعليًا ارتفاع الشاشة الحقيقي.
 function fixHeroHeightPx(){
   const hero=$('hero'); if(!hero) return;
-  hero.style.height = window.innerHeight + 'px';
+  // أوثق قيمة متوفرة لارتفاع الشاشة الحقيقي: نفضّل document.documentElement
+  // .clientHeight (بيعكس تخطيط الصفحة الفعلي) وإذا كانت صفر/غير منطقية
+  // (ممكن يصير بمحركات WebView قديمة أول ما توصل الصفحة) نرجع لـ
+  // window.innerHeight كبديل.
+  const h = document.documentElement.clientHeight || window.innerHeight;
+  if(h > 0) hero.style.height = h + 'px';
 }
 window.addEventListener('resize', fixHeroHeightPx);
-function boot(){
+window.addEventListener('orientationchange', fixHeroHeightPx);
+window.addEventListener('load', fixHeroHeightPx);
+document.addEventListener('visibilitychange', fixHeroHeightPx);
+// بلاغ حقيقي من المستخدم (نسخة 130، مؤكّد أحدث نسخة): البانر لسا شريط
+// صغير على جهازه حتى بعد فرض الارتفاع بالـpixel مرة وحدة عند boot(). على
+// هالصنف من أجهزة TV Box الرخيصة/محركات WebView القديمة، أول قراءة
+// لـwindow.innerHeight/clientHeight ممكن توصل *قبل* ما يخلص محرك العرض
+// قياس حجم شاشة الـWebView الحقيقي (خصوصًا أول ما تنفتح الصفحة)، وبعدها
+// حدث resize ممكن ما ينطلق إطلاقًا على هالمحركات لأنه "الحجم" بنظر المحرك
+// ما تغيّر (كان غلط من الأساس، مش تغيّر فعلي). الحل: نكرر القياس/الفرض
+// بعد lapse قصيرة (0ms, وبعدين كل 300ms لثانيتين) عشان نلحق أي قياس متأخر
+// صحيح، وبعدها نوقف (ما منضل نكرر للأبد عشان ما نستهلك معالجة عالأجهزة
+// الضعيفة).
+function fixHeroHeightPxWithRetries(){
   fixHeroHeightPx();
+  let tries=0;
+  const t=setInterval(()=>{
+    fixHeroHeightPx();
+    tries++;
+    if(tries>=6) clearInterval(t); // ~0..1800ms من المحاولات
+  }, 300);
+}
+function boot(){
+  fixHeroHeightPxWithRetries();
   applyAppearanceFromSettings();
   applySectionsToSidebar();
   // نستخدم آخر نسخة حقيقية محفوظة محليًا (راجع HomeCacheStore فوق) بدل
