@@ -569,7 +569,12 @@
   .pl_bottom{margin:auto 60px 50px;background:rgba(10,10,12,.82);border-radius:14px;padding:16px 22px;backdrop-filter:blur(6px)}
   .pl_bar{height:5px;border-radius:3px;background:rgba(255,255,255,.15);overflow:hidden;margin-bottom:10px}
   .pl_bar .pl_fill{height:100%;background:var(--accent)}
+  .pl_row{display:flex;align-items:center;justify-content:space-between}
   .pl_time{font-size:13px;color:var(--txt-dim)}
+  .pl_icons{display:flex;gap:10px}
+  .pl_icon{width:34px;height:34px;border-radius:8px;display:flex;align-items:center;
+    justify-content:center;color:var(--txt-dim)}
+  .pl_icon.sel{background:var(--accent);color:#fff}
   /* قائمة اختيار الترجمة/الصوت وقت تشغيل فيلم/مسلسل — طلب صريح من المستخدم
      مع فيديو مرجعي من جهاز/تطبيق تاني (تأكّد إنه مش ALARRAB 8K نفسه، وإنه
      بدو بالضبط نفس الفكرة: زر يفتح قائمة لغات طويلة لاختيار ترجمة أو مسار
@@ -3724,7 +3729,7 @@ function handleLiveOverlayKey(e){
    شاشة تشغيل الأفلام/المسلسلات (VOD Player) — نفس مبدأ #liveoverlay
    تمامًا، بس مع شريط تقدّم زمني حقيقي وتحكم Seek (مو بث مباشر)
    ============================================================ */
-const PLAYER = { item:null, fromScreen:'home', state:'idle', errorMsg:null, posMs:0, durMs:0, bufferTimer:null, diag:null, uiHideTimer:null, engine:null, triedFallback:false };
+const PLAYER = { item:null, fromScreen:'home', state:'idle', errorMsg:null, posMs:0, durMs:0, bufferTimer:null, diag:null, uiHideTimer:null, engine:null, triedFallback:false, uiFocus:'seek', uiIconIdx:0 };
 // المحرّك التاني (للتحويل التلقائي عند الفشل) — vlc<->exo فقط
 function otherVodEngine(e){ return e==='exo' ? 'vlc' : 'exo'; }
 // يبلّش تشغيل فيلم/مسلسل بمحرّك محدد (vlc أو exo) — يُستخدم عند أول فتح
@@ -3788,7 +3793,9 @@ function openPlayer(item){
   const initialEngine = pref==='exo' ? 'exo' : 'vlc';
   PLAYER.item=item; PLAYER.fromScreen=screen; PLAYER.state='buffering';
   PLAYER.errorMsg=null; PLAYER.posMs=0; PLAYER.durMs=0; PLAYER.diag=null;
-  PLAYER.triedFallback=false;
+  PLAYER.triedFallback=false; PLAYER.uiFocus='seek'; PLAYER.uiIconIdx=0;
+  TRACKS.open=false; // احترازًا: ما يضل منيو ترجمة/صوت مفتوحة من عنصر سابق عالقة
+  { const tm=$('trackmenu'); if(tm){ tm.classList.add('off'); tm.innerHTML=''; } }
   enterFullscreenPlayback();
   screen='player';
   pauseHeroRotation();
@@ -3833,11 +3840,30 @@ function renderPlayer(){
   // من هون (كان قبل بيختفي تلقائيًا بعد ثوان بس هلأ المطلوب عدم ظهوره من
   // الأساس). شريط التقدّم والوقت ورسائل الحالة (Buffering/الخطأ) ضلت زي
   // ما هي لأنها معلومة تشغيل مفيدة مش "اسم فيلم".
+  // زرار الترجمة/الصوت على شكل أيقونتين دايمًا ظاهرتين بأسفل الشريط (مو بس
+  // مخفيتين وراء زر Info) — طلب صريح من المستخدم بعد ما أخبرنا إنه ريموته
+  // أصلًا ما فيه زر Info/Guide إطلاقًا، فالاعتماد على ذاك الزر وحده كان
+  // بيخلي الميزة غير قابلة للوصول على جهازه كليًا. هلأ بالإضافة لـInfo
+  // (لمين عنده هيك زر بريموته)، ضغطة "فوق" وقت التشغيل العادي (مش مستخدمة
+  // قبل) بتنقل التركيز لصف الأيقونتين هون — يسار/يمين يتنقّل بينهن، OK
+  // يفتح قائمة Subtitles أو Audio حسب الأيقونة المختارة، رجوع يرجّع
+  // التركيز لوضع التقديم/التأخير العادي.
+  const iconsFocused = PLAYER.uiFocus==='icons';
+  const subSel = iconsFocused && PLAYER.uiIconIdx===0;
+  const audSel = iconsFocused && PLAYER.uiIconIdx===1;
+  const ICON_CC = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M7 10.5c-.6-.7-1.5-1-2.3-.7-1 .4-1.4 1.5-1.4 2.2s.4 1.8 1.4 2.2c.8.3 1.7 0 2.3-.7M15.7 10.5c-.6-.7-1.5-1-2.3-.7-1 .4-1.4 1.5-1.4 2.2s.4 1.8 1.4 2.2c.8.3 1.7 0 2.3-.7" stroke-linecap="round"/></svg>';
+  const ICON_AUDIO = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>';
   $('player').innerHTML = `
     ${status}
     <div class="pl_bottom">
       <div class="pl_bar"><div class="pl_fill" style="width:${pct.toFixed(1)}%"></div></div>
-      <div class="pl_time">${fmtPlayerTime(PLAYER.posMs)} / ${fmtPlayerTime(PLAYER.durMs)}</div>
+      <div class="pl_row">
+        <div class="pl_time">${fmtPlayerTime(PLAYER.posMs)} / ${fmtPlayerTime(PLAYER.durMs)}</div>
+        <div class="pl_icons">
+          <div class="pl_icon${subSel?' sel':''}" data-ic="sub">${ICON_CC}</div>
+          <div class="pl_icon${audSel?' sel':''}" data-ic="audio">${ICON_AUDIO}</div>
+        </div>
+      </div>
     </div>`;
 }
 // تحديث خفيف لموضع التشغيل فقط (الوقت + شريط التقدّم) بدون إعادة بناء كل
@@ -3863,7 +3889,18 @@ function updatePlayerProgress(){
 }
 function handlePlayerKey(e, K){
   if(TRACKS.open){ handleTrackMenuKey(e, K); return; }
+  // وضع التركيز على صف أيقونتي الترجمة/الصوت (راجع renderPlayer فوق) —
+  // ضغطة "فوق" من وضع التشغيل العادي بتدخل هاد الوضع، يسار/يمين يتنقّل بين
+  // الأيقونتين، OK يفتح قائمة المسارات المناسبة، رجوع/تحت يرجّع لوضع
+  // التقديم/التأخير العادي.
+  if(PLAYER.uiFocus==='icons'){
+    if(isBackKey(e) || K.K_DOWN){ PLAYER.uiFocus='seek'; renderPlayer(); showPlayerUi(); return; }
+    if(K.K_LEFT || K.K_RIGHT){ PLAYER.uiIconIdx = PLAYER.uiIconIdx===0 ? 1 : 0; renderPlayer(); showPlayerUi(); return; }
+    if(K.K_OK){ openTrackMenu(PLAYER.uiIconIdx===0 ? 'sub' : 'audio'); return; }
+    return;
+  }
   if(isBackKey(e)){ closePlayer(); return; }
+  if(K.K_UP){ PLAYER.uiFocus='icons'; PLAYER.uiIconIdx=0; renderPlayer(); showPlayerUi(); return; }
   if(K.K_OK){
     showPlayerUi();
     try{
@@ -3892,13 +3929,14 @@ function handlePlayerKey(e, K){
 const TRACKS = { open:false, tab:'sub', idx:0, subList:[], audioList:[] };
 function escHtml(s){ return String(s==null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
 function currentTrackList(){ return TRACKS.tab==='sub' ? TRACKS.subList : TRACKS.audioList; }
-function openTrackMenu(){
+function openTrackMenu(initialTab){
   try{ TRACKS.subList = JSON.parse((Native.listSubtitleTracks && Native.listSubtitleTracks())||'[]'); }
   catch(e){ TRACKS.subList=[]; }
   try{ TRACKS.audioList = JSON.parse((Native.listAudioTracks && Native.listAudioTracks())||'[]'); }
   catch(e){ TRACKS.audioList=[]; }
-  TRACKS.tab='sub';
-  const sel=TRACKS.subList.findIndex(t=>t.selected);
+  TRACKS.tab = initialTab==='audio' ? 'audio' : 'sub';
+  const list=currentTrackList();
+  const sel=list.findIndex(t=>t.selected);
   TRACKS.idx = sel>=0 ? sel : 0;
   TRACKS.open=true;
   renderTrackMenu();
@@ -3923,7 +3961,17 @@ function renderTrackMenu(){
     <div class="tm_list">${rows}</div>`;
 }
 function handleTrackMenuKey(e, K){
-  if(isBackKey(e)){ closeTrackMenu(); return; }
+  if(isBackKey(e)){
+    const tabWas=TRACKS.tab;
+    closeTrackMenu();
+    // نرجّع التركيز لصف الأيقونتين (بدل وضع التقديم/التأخير العادي) ومركّز
+    // على نفس الأيقونة يلي فتحت منها القائمة — أسهل للمستخدم يرجع يفتحها
+    // تاني أو يبدّل للتانية بدون ما يحتاج يضغط "فوق" من جديد.
+    PLAYER.uiFocus='icons';
+    PLAYER.uiIconIdx = tabWas==='audio' ? 1 : 0;
+    renderPlayer();
+    return;
+  }
   if(K.K_LEFT || K.K_RIGHT){
     TRACKS.tab = TRACKS.tab==='sub' ? 'audio' : 'sub';
     const l2=currentTrackList();
