@@ -1153,10 +1153,17 @@ function focusRowItem(){
   pauseHeroRotation();
   syncHeroToFocusedItem(row.items[itemIdx]);
 }
+// طلب صريح من المستخدم (2026-12-12): "من الريموت لما اذهب الى لايف او
+// افلام او مسلسلات بدون ما اكبس اوك يذهب فوراً اوتوماتيك" -- يعني
+// بالتنقل فوق/تحت بالشريط الجانبي (nav)، أي زر يوصله التركيز لازم
+// يتفعّل حالًا (يفتح القسم/الإعدادات، أو ينفّذ Refresh) من غير ما
+// يحتاج كبسة OK أو يمين منفصلة بعدها. أكّد المستخدم (عبر سؤال توضيحي)
+// إنه يبي هيك لكل أزرار الشريط بدون استثناء (حتى Settings وRefresh).
 function moveNav(dir){
   let n=navIdx+dir;
   if(n<0) n=0; if(n>navBtns().length-1) n=navBtns().length-1;
   navIdx=n; focusNav();
+  activateCurrent();
 }
 function moveRow(dir){
   let n=rowIdx+dir;
