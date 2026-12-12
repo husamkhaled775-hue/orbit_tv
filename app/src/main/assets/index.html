@@ -137,8 +137,16 @@
   #hero .hgrad{position:absolute;inset:0;
     background:linear-gradient(0deg,var(--bg) 0%,rgba(11,12,16,.2) 55%,rgba(11,12,16,.55) 100%),
     linear-gradient(90deg,rgba(11,12,16,.85) 0%,rgba(11,12,16,.25) 45%,transparent 75%)}
-  #hero .hinfo{position:absolute;inset-inline-start:104px;bottom:26px;max-width:640px;z-index:2}
-  #hero .htitle{font-size:34px;font-weight:800;letter-spacing:.5px;line-height:1.05;
+  /* بلاغ حقيقي من المستخدم (صورة من جهازه، نسخة 131): لما صار البانر عرض
+     الشاشة كاملة (100vh)، صار نص العنوان/الوصف (.hinfo، bottom:26px) يتداخل
+     بصريًا مع زر "Settings" بشريط التنقل (#nav) -- زر Settings عنده
+     margin-top:auto (راجع data-a="settings" بالـHTML) يعني دايمًا مثبّت
+     تمامًا بأسفل الشريط الجانبي، وبما إنه الشريط الجانبي طوله كامل الشاشة
+     (#nav{bottom:0})، "أسفل الشاشة" صار نفس المنطقة يلي فيها .hinfo هلأ
+     بعد ما كبر البانر. رفعنا .hinfo/.hdots لفوق بشكل كافي (130px/112px
+     بدل 26px/10px) عشان يضلوا دايمًا فوق منطقة زر Settings ولا يتصادموا.*/
+  #hero .hinfo{position:absolute;inset-inline-start:104px;bottom:130px;max-width:640px;z-index:2}
+  #hero .htitle{font-size:27px;font-weight:800;letter-spacing:.5px;line-height:1.05;
     text-shadow:0 2px 10px rgba(0,0,0,.6);margin-bottom:8px}
   #hero .hmeta{display:flex;align-items:center;gap:10px;font-size:14px;color:var(--txt-dim);
     margin-bottom:8px;flex-wrap:wrap}
@@ -147,7 +155,7 @@
   #hero .hgenre{font-size:14px;color:var(--accent2);font-weight:600;margin-bottom:6px}
   #hero .hdesc{font-size:14px;line-height:1.45;color:rgba(255,255,255,.85);
     display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-  #hero .hdots{position:absolute;inset-inline-start:104px;bottom:10px;z-index:2;display:flex;gap:6px}
+  #hero .hdots{position:absolute;inset-inline-start:104px;bottom:112px;z-index:2;display:flex;gap:6px}
   #hero .hdots i{width:7px;height:7px;border-radius:50%;background:rgba(255,255,255,.3);
     display:inline-block;font-style:normal}
   #hero .hdots i.on{background:var(--accent)}
@@ -1025,22 +1033,27 @@ function renderHeroFor(it){
     $('hero').insertBefore(bg, $('hero').firstChild);
     LazyImg.loadNow(full);
   } else if(it.poster){
-    // طلب صريح من المستخدم (فيديو حقيقي، 2026-12-12): لما البانر يدور بين
-    // العناوين، عناوين عندها صورة TMDB أفقية (heroBackdrop) كانت تطلع كبيرة
-    // تملي الشاشة بالعرض، وعناوين تانية بدون تطابق TMDB (غالبًا محتوى محلي/
-    // عربي مش موجود بقاعدة TMDB) كانت تستخدم الأسلوب القديم (blur+contain)
-    // فتطلع صورتها الحقيقية صغيرة بنص الشاشة محاطة بسواد — يعني حجم البانر
-    // "بيتغيّر" فعليًا حسب العنوان الحالي بالتدوير، مش مشكلة توقيت/كاش متل
-    // قبل. المستخدم أكّد: بدو البانر عرض الشاشة كاملة دايمًا لكل العناوين
-    // (وTop 10 والباقي يبقوا تحت، يوصلهم بالريموت/scroll زي ما هو). هلأ
-    // منستخدم نفس طبقة cover الواحدة المستخدمة لصور TMDB الأفقية (راجع فرع
-    // heroBackdrop فوق) حتى لصورة البوستر العمودية الخام، حتى يطلع حجم
-    // البانر موحّد دايمًا بغض النظر عن مصدر الصورة.
-    const full=document.createElement('div'); full.className='hbg_backdrop';
-    full.style.backgroundImage=POSTER_LOADING_BG; full.dataset.src=it.poster;
-    bg.appendChild(full);
+    // بلاغ حقيقي من المستخدم (صورة من جهازه، نسخة 131): لما العنوان ما عنده
+    // صورة خلفية أفقية حقيقية من TMDB (heroBackdrop) ومنستخدم صورة البوستر
+    // العمودية الخام (it.poster) بدالها، استخدام نفس طبقة cover المعمولة
+    // للصور الأفقية (تجربة سابقة، راجع فرع heroBackdrop) بيعطي قص شديد
+    // جدًا (zoom مبالغ فيه على وش/كتف الممثل بس، باقي الصورة مقصوصة
+    // بالكامل) — لأنه cover بيكبّر الصورة العمودية حسب العرض مش الارتفاع.
+    // المستخدم طلب صراحة: "تصغير الصور يظهر ممثلين واسم الفيلم... على عرض
+    // شاشة كاملة" -- يعني بدو يشوف الصورة كاملة (الممثلين/التكوين الحقيقي)
+    // حتى لو الصورة نفسها (العمودية) ما تملي عرض الصندوق بالكامل، مش بدو
+    // zoom مقصوص. رجّعنا لأسلوب الطبقتين (.hbg_blur + .hbg_fg، موجودتين
+    // بالـCSS أصلًا بس كانتا معطّلتين): طبقة خلفية مموّهة مكبّرة (blur) تملي
+    // الصندوق بالكامل بدون فراغ أسود، وفوقها نفس الصورة بالحجم الحقيقي
+    // بدون أي قص (contain) -- البانر نفسه يضل عرض الشاشة كاملة (100vh)
+    // زي ما هو، بس محتوى الصورة يبين كامل غير مقصوص.
+    const blur=document.createElement('div'); blur.className='hbg_blur';
+    blur.style.backgroundImage=POSTER_LOADING_BG; blur.dataset.src=it.poster;
+    const fg=document.createElement('div'); fg.className='hbg_fg';
+    fg.style.backgroundImage=POSTER_LOADING_BG; fg.dataset.src=it.poster;
+    bg.appendChild(blur); bg.appendChild(fg);
     $('hero').insertBefore(bg, $('hero').firstChild);
-    LazyImg.loadNow(full);
+    LazyImg.loadNow(blur); LazyImg.loadNow(fg);
   } else {
     bg.style.background=it.bg;
     $('hero').insertBefore(bg, $('hero').firstChild);
@@ -4414,6 +4427,39 @@ window.onNativeMediaKey = function(androidKeyCode, action){
 // الارتفاع الحقيقي بجافاسكربت (window.innerHeight -- قيمة موثوقة بكل
 // محركات العرض) ونفرضه مباشرة كـpixel بدل الاعتماد على وحدة vh، فمهما
 // كان سلوك المحرك مع vh، البانر رح ياخد فعليًا ارتفاع الشاشة الحقيقي.
+// تشخيص مؤقت (نسخة 132): المستخدم أكّد -- صورة جديدة وحقيقية من جهازه بعد
+// تثبيت نسخة 131 (آخر نسخة، فحصها من Settings) -- إنه البانر لسا شريط
+// صغير رغم محاولتين فرض pixel height (مرة وحدة بـ130، وبتكرار 6 مرات
+// بـ131). هذا معناه نظريتنا عن "تأخر قياس window.innerHeight" غلط أو
+// غير كافية، وما في داعي نخمن تصليح ثالث بدون دليل حقيقي. بدل هيك، حطينا
+// طبقة نص تشخيصي صغيرة ثابتة بأسفل يسار الشاشة (ما بتأثر على استخدام
+// التطبيق) بتوري بالضبط: innerHeight, documentElement.clientHeight,
+// screen.height/availHeight (قياس الشاشة الحقيقي من نظام أندرويد نفسه،
+// مش من WebView)، وارتفاع #hero الفعلي المرسوم (getBoundingClientRect)
+// بعد ما نحاول نفرضه. لما يبعت صورة فيها هالنص، نعرف بالضبط وين المشكلة:
+// هل القيمة يلي منحسبها غلط من الأساس (يبقى حل القياس)، أو إنها صح بس
+// مش منعکسة فعليًا عالـ#hero (يبقى في شي تاني عم يلغي الـstyle أو
+// يقص الـbox -- overflow/max-height/إلخ).
+function updateHeroDebugOverlay(heroEl, computedH){
+  let dbg=$('hero_debug_overlay');
+  if(!dbg){
+    dbg=document.createElement('div');
+    dbg.id='hero_debug_overlay';
+    dbg.style.cssText='position:fixed;left:4px;bottom:4px;z-index:999999;'+
+      'background:rgba(0,0,0,.75);color:#0f0;font:10px monospace;'+
+      'padding:3px 6px;border-radius:4px;pointer-events:none;white-space:pre;line-height:1.4';
+    document.body.appendChild(dbg);
+  }
+  const rect = heroEl.getBoundingClientRect();
+  dbg.textContent =
+    'innerH=' + window.innerHeight +
+    ' docClientH=' + document.documentElement.clientHeight +
+    ' screenH=' + (window.screen ? window.screen.height : '?') +
+    ' availH=' + (window.screen ? window.screen.availHeight : '?') +
+    '\ncomputedSetH=' + computedH +
+    ' heroStyleH=' + heroEl.style.height +
+    ' heroRectH=' + Math.round(rect.height);
+}
 function fixHeroHeightPx(){
   const hero=$('hero'); if(!hero) return;
   // أوثق قيمة متوفرة لارتفاع الشاشة الحقيقي: نفضّل document.documentElement
@@ -4422,6 +4468,7 @@ function fixHeroHeightPx(){
   // window.innerHeight كبديل.
   const h = document.documentElement.clientHeight || window.innerHeight;
   if(h > 0) hero.style.height = h + 'px';
+  updateHeroDebugOverlay(hero, h);
 }
 window.addEventListener('resize', fixHeroHeightPx);
 window.addEventListener('orientationchange', fixHeroHeightPx);
