@@ -96,7 +96,19 @@
      أطول بيقلّل القص العمودي ويبيّن الشخصيات بشكل أكمل بدل ما يعيد نفس
      مشكلة التكبير/القص القديمة (يلي كانت بسبب صورة عمودية بصندوق عريض،
      مش بسبب الارتفاع بحد ذاته). */
-  #hero{position:relative;width:100%;height:54vh;min-height:400px;overflow:hidden;flex-shrink:0}
+  /* طلب صريح من المستخدم (فيديو مرجعي MBC/Shahid، 2026-12-12): البانر صار
+     عرض الشاشة كاملة (100vh بدل 54vh) ويشغّل تريلر حقيقي أوتوماتيك —
+     "الواجهة كاملة ريلز، وإذا بدي انزل للأسفل ألقى باقي ما فيه هوم". Top 10
+     وباقي الصفوف تضل تحت تمامًا زي ما كانت، توصلها بالنزول بالريموت (راجع
+     #home_scroll فوق). */
+  #hero{position:relative;width:100%;height:100vh;overflow:hidden;flex-shrink:0}
+  /* بدون z-index صراحة (زي .hbg_backdrop بالضبط) — بيعتمد على ترتيبه
+     بالـDOM (جوا .hbg يلي بينحط أول عنصر بـ#hero عبر insertBefore) حتى
+     .hgrad/.hinfo/.hdots (موجودين بالـHTML الثابت بعده) يضلوا فوقه، وإلا
+     أي z-index صريح هون رح يغطّي التدرّج الداكن والنص فوق البانر بالكامل. */
+  #hero .hvid{position:absolute;top:50%;left:50%;width:100vw;height:56.25vw;min-height:100vh;min-width:177.78vh;
+    transform:translate(-50%,-50%)}
+  #hero .hvid iframe{width:100%;height:100%;border:0;pointer-events:none}
   #hero .hbg{position:absolute;inset:0;transition:opacity .5s ease;opacity:1}
   #hero .hbg_blur{position:absolute;inset:-5%;background-size:cover;background-position:center;
     filter:blur(28px) brightness(.5);transform:scale(1.08)}
@@ -241,25 +253,18 @@
 
   .st_result{font-size:15px;color:var(--txt-dim);margin-top:14px}
 
-  /* ---------------- شاشة Reels (طلب صريح من المستخدم: فيديو مرجعي من
-     تطبيق MBC/Shahid — تريلر حقيقي يشتغل أوتوماتيك فوق كل عنوان، صعود/نزول
-     بالريموت للتنقل). قسم جديد منفصل تمامًا عن الهوم (screen='reels')، ما
-     بيلمس أي منطق موجود — أي مشكلة فيه معزولة وما بتأثر على باقي التطبيق. */
-  #reels{position:fixed;inset:0;z-index:230;background:#000;overflow:hidden}
-  #reels.off{display:none}
-  .reel_media{position:absolute;inset:0;background-size:cover;background-position:center;background-color:#111}
-  .reel_media iframe{position:absolute;top:50%;left:50%;width:100vw;height:56.25vw;min-height:100vh;min-width:177.78vh;
-    transform:translate(-50%,-50%);border:0;pointer-events:none}
-  .reel_info{position:absolute;inset-inline-start:48px;bottom:40px;max-width:640px;z-index:2}
-  .reel_title{font-size:30px;font-weight:800;color:#fff;text-shadow:0 2px 10px rgba(0,0,0,.6)}
-  .reel_meta{font-size:14px;color:rgba(255,255,255,.75);margin:8px 0}
-  .reel_desc{font-size:14px;line-height:1.45;color:rgba(255,255,255,.85);
-    display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-  .reel_dots{position:absolute;inset-inline-end:20px;top:50%;transform:translateY(-50%);z-index:2;
-    display:flex;flex-direction:column;gap:7px}
-  .reel_dots i{width:7px;height:7px;border-radius:50%;background:rgba(255,255,255,.3);display:inline-block}
-  .reel_dots i.on{background:var(--accent)}
-  .reel_hint{position:absolute;top:24px;inset-inline-start:48px;z-index:2;font-size:13px;color:rgba(255,255,255,.55)}
+  /* ---------------- Reels مدمجة بالهوم نفسه (طلب صريح من المستخدم،
+     2026-12-12): مش شاشة منفصلة بالقائمة الجانبية — البانر فوق الهوم نفسه
+     صار عرض الشاشة كاملة (100vh) ويشغّل تريلر يوتيوب حقيقي أوتوماتيك
+     وبصوت مكتوم (TMDB)، وبالنزول بالريموت (تحت) بيوصل المستخدم لـTop 10
+     وباقي الصفوف العادية تمامًا زي ما كانت. عشان هيك لازم غلاف قابل
+     للتمرير العمودي (#home_scroll) — قبل هيك #hero (54vh) + #rows كانوا
+     يضلوا أصلًا جوا الشاشة بدون أي حاجة للتمرير، فما كان في غلاف scroll
+     إطلاقًا (body/html نفسهم overflow:hidden). هلأ لازم نلفّهم بغلاف
+     overflow-y:auto حتى scrollIntoView (المستخدم أصلًا بـfocusRowItem)
+     يقدر يمرّر فعليًا لتحت لين Top 10.*/
+  #home_scroll{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;scrollbar-width:none}
+  #home_scroll::-webkit-scrollbar{display:none}
 
   /* ---------------- شاشة تفاصيل الفيلم/المسلسل (Cinematic Detail) ---------------- */
   #detail{position:fixed;inset:0;z-index:220;overflow-y:auto;background-color:var(--bg);background-image:var(--bg-image);background-size:cover;background-attachment:fixed;background-repeat:no-repeat}
@@ -697,10 +702,6 @@
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 010 18M12 3a14 14 0 000 18"/></svg>
       <span class="lbl">Sports</span>
     </div>
-    <div class="navbtn" data-a="reels" tabindex="-1">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="2" width="16" height="20" rx="3"/><path d="M10 9l5 3-5 3V9z" fill="currentColor" stroke="none"/></svg>
-      <span class="lbl">Reels</span>
-    </div>
     <div class="navbtn" data-a="refresh" tabindex="-1">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 10-2.6 6.4"/><path d="M21 5v6h-6"/></svg>
       <span class="lbl">Refresh</span>
@@ -711,18 +712,20 @@
     </div>
   </div>
 
-  <div id="hero">
-    <div class="hgrad"></div>
-    <div class="hinfo">
-      <div class="htitle" id="htitle">—</div>
-      <div class="hmeta" id="hmeta"></div>
-      <div class="hgenre" id="hgenre"></div>
-      <div class="hdesc" id="hdesc"></div>
+  <div id="home_scroll">
+    <div id="hero">
+      <div class="hgrad"></div>
+      <div class="hinfo">
+        <div class="htitle" id="htitle">—</div>
+        <div class="hmeta" id="hmeta"></div>
+        <div class="hgenre" id="hgenre"></div>
+        <div class="hdesc" id="hdesc"></div>
+      </div>
+      <div class="hdots" id="hdots"></div>
     </div>
-    <div class="hdots" id="hdots"></div>
-  </div>
 
-  <div id="rows"></div>
+    <div id="rows"></div>
+  </div>
 
   <div id="settings" class="off">
     <div id="set_side"></div>
@@ -730,8 +733,6 @@
   </div>
 
   <div id="detail" class="off"></div>
-
-  <div id="reels" class="off"></div>
 
   <div id="login" class="off">
     <div class="login_grid">
@@ -1037,6 +1038,18 @@ function renderHeroFor(it){
     bg.style.background=it.bg;
     $('hero').insertBefore(bg, $('hero').firstChild);
   }
+  // تريلر يوتيوب حقيقي فوق صورة الخلفية (لو TMDB عندها وحدة لهاد العنوان) —
+  // async ومعزولة تمامًا عن باقي هالدالة، فاي تأخير/فشل فيها ما بيأثر إطلاقًا
+  // على عرض الصورة/العنوان/الوصف يلي فوق، اللي ظاهرين أصلًا فورًا.
+  enrichHeroTrailer(it);
+}
+// البانر صار عرض الشاشة كاملة (100vh) وTop 10/باقي الصفوف تحته بتوصلهم
+// بالتمرير (#home_scroll) — لما المستخدم يرجع من الصفوف لزر الشريط الجانبي
+// (nav)، لازم نرجّع التمرير لفوق، وإلا بيضل واقف ع Top 10 وزر الشريط
+// الجانبي يركّز لكن الهوم (البانر) مش ظاهر قدامه.
+function scrollHomeToTop(){
+  const el=$('home_scroll'); if(!el) return;
+  try{ el.scrollTo({top:0, behavior:'smooth'}); }catch(e){ el.scrollTop=0; }
 }
 function showHeroSlide(i){ const it=heroList[i]; if(!it) return; renderHeroFor(it); }
 function startHeroRotation(){
@@ -1095,7 +1108,7 @@ function moveRow(dir){
 }
 function moveItem(dir){
   const row=homeRows[rowIdx]; if(!row) return;
-  if(itemIdx===0 && dir<0){ zone='nav'; focusNav(); clearTimeout(heroFocusSyncT); startHeroRotation(); return; }
+  if(itemIdx===0 && dir<0){ zone='nav'; focusNav(); clearTimeout(heroFocusSyncT); startHeroRotation(); scrollHomeToTop(); return; }
   let n=itemIdx+dir;
   if(n<0) n=0; if(n>row.items.length-1) n=row.items.length-1;
   itemIdx=n; focusRowItem();
@@ -1120,7 +1133,6 @@ function activateCurrent(){
       if(!ids) toast('No sport categories detected yet — open Live TV once to load your channel list');
       else openBrowse('live', '', 'Sport', ids);
     }
-    else if(a==='reels'){ openReels(); }
     else if(a==='refresh'){ refreshCatalogAndCleanup(); }
     else toast('"'+a+'" — coming in a later step');
     return;
@@ -1170,7 +1182,6 @@ document.addEventListener('keydown', function(e){
   if(screen==='epg'){ handleEpgGridKey(e, {K_LEFT,K_RIGHT,K_UP,K_DOWN,K_OK}); return; }
   if(screen==='liveoverlay'){ handleLiveOverlayKey(e); return; }
   if(screen==='player'){ handlePlayerKey(e, {K_LEFT,K_RIGHT,K_UP,K_DOWN,K_OK}); return; }
-  if(screen==='reels'){ handleReelsKey(e, {K_LEFT,K_RIGHT,K_UP,K_DOWN,K_OK}); return; }
 
   if(zone==='nav'){
     if(K_UP){ moveNav(-1); }
@@ -1302,11 +1313,6 @@ function applySectionsToSidebar(){
   // فما بيتحرك بالـforEach فوق — لازم نثبّته هون صراحة آخر عنصر قبل
   // Settings، حتى يضل دايمًا تحت آخر قسم ظاهر (Sport بالترتيب الافتراضي)
   // مهما غيّر المستخدم ترتيب الأقسام فوق
-  // زر "Reels" (طلب صريح من المستخدم) نفس وضع "Refresh" بالضبط: مش جزء من
-  // s.sections، فلازم نثبّته صراحة هون كمان قبل Refresh مباشرة، وإلا بيضل
-  // بمكانه الخام بالـHTML وممكن ينزاح لو المستخدم غيّر ترتيب الأقسام فوق.
-  const reelsBtn = nav.querySelector('.navbtn[data-a="reels"]');
-  if(reelsBtn) nav.insertBefore(reelsBtn, settingsBtn);
   const refreshBtn = nav.querySelector('.navbtn[data-a="refresh"]');
   if(refreshBtn) nav.insertBefore(refreshBtn, settingsBtn);
 }
@@ -2031,95 +2037,38 @@ function detailActions(item){
   return acts;
 }
 
-/* ---------------- شاشة Reels (طلب صريح من المستخدم، فيديو مرجعي من تطبيق
-   MBC/Shahid 2026-12-12): قسم تصفّح عمودي بريموت (صعود/نزول) يشغّل تريلر
-   حقيقي من يوتيوب (عبر TMDB، نفس مصدر trailerUrl المستخدم أصلًا بزر
-   "Trailer" بشاشة التفاصيل) أوتوماتيك وبصوت مكتوم فوق كل عنوان، بدل صورة
-   ثابتة. قسم جديد كليًا (screen='reels') ما بيلمس أي كود/منطق موجود
-   بالهوم أو التشغيل الأصلي — أي عطل فيه معزول تمامًا. العناوين يلي TMDB
-   ما عندها تريلر إلها بتضل تعرض صورة البوستر/الخلفية العادية بدون فيديو،
-   مش بتتصفّى من القائمة (تجربة تصفّح متواصلة بدل قفزات مفاجئة). */
-const REELS = { idx:0, items:[], trailerCache:{}, token:0 };
-function collectReelsCandidates(){
-  const seen={}; const out=[];
-  (homeRows||[]).forEach(row=>{
-    if(!row || !row.items) return;
-    row.items.forEach(it=>{
-      if(!it || (it.kind!=='movie' && it.kind!=='series')) return;
-      if(it.id==null || seen[it.id]) return;
-      seen[it.id]=true; out.push(it);
-    });
-  });
-  return out.slice(0,15);
-}
-function openReels(){
-  REELS.items = collectReelsCandidates();
-  if(!REELS.items.length){ toast('No titles available yet — open Home once your catalog loads'); return; }
-  REELS.idx = 0;
-  screen='reels';
-  pauseHeroRotation();
-  $('reels').classList.remove('off');
-  renderReelSlide();
-}
-function closeReels(){
-  REELS.token++; // يلغي أي رد TMDB متأخر لشريحة كنا سبنا عرضها
-  screen='home'; $('reels').classList.add('off'); $('reels').innerHTML='';
-  focusNav();
-}
-async function renderReelSlide(){
-  const it = REELS.items[REELS.idx]; if(!it) return;
-  const myToken = ++REELS.token;
-  const wrap = $('reels');
-  const fallbackImg = it.heroBackdrop || it.poster || '';
-  wrap.innerHTML =
-    '<div class="reel_hint">Reels — ▲▼ للتنقل، OK للتفاصيل، رجوع للخروج</div>'+
-    '<div class="reel_media" id="reel_media"'+(fallbackImg?(' style="background-image:url(\''+fallbackImg+'\')"'):'')+'></div>'+
-    '<div class="hgrad"></div>'+
-    '<div class="reel_info">'+
-      '<div class="reel_title">'+(it.name||'')+'</div>'+
-      '<div class="reel_meta">'+(it.year?('<span class="badge">'+it.year+'</span> '):'')+(it.genre||'')+'</div>'+
-      '<div class="reel_desc">'+(it.desc||'')+'</div>'+
-    '</div>'+
-    '<div class="reel_dots">'+REELS.items.map((_,i)=>'<i class="'+(i===REELS.idx?'on':'')+'"></i>').join('')+'</div>';
-  // تريلر TMDB (نفس مصدر زر "Trailer" بشاشة التفاصيل) — بيتجلب مرة وحدة
-  // لكل عنصر ويضل بالكاش (REELS.trailerCache) لباقي الجلسة، بدون أي طلب
-  // شبكي مكرر لما يرجع المستخدم لنفس العنوان بالتصفّح.
-  let key = REELS.trailerCache[it.id];
+/* ---------------- فيديو تريلر حقيقي فوق البانر (طلب صريح من المستخدم،
+   فيديو مرجعي من تطبيق MBC/Shahid، 2026-12-12 — "بدي الواجهة كاملة ريلز،
+   وإذا بدي انزل للأسفل ألقى باقي ما فيه هوم"): مش شاشة منفصلة — بانر الهوم
+   نفسه (#hero، صار عرض الشاشة كاملة فوق بالـCSS) يشغّل تريلر يوتيوب حقيقي
+   (من TMDB، نفس مصدر trailerUrl المستخدم أصلًا بزر "Trailer" بشاشة
+   التفاصيل) أوتوماتيك وبصوت مكتوم فوق العنوان الحالي بالبانر، بدل صورة
+   ثابتة فقط. العناوين يلي TMDB ما عندها تريلر إلها بتضل تعرض صورة
+   الخلفية/البوستر العادية بدون أي فيديو — مش خطأ، هاد طبيعي. */
+const HERO_TRAILER_CACHE = {};
+async function enrichHeroTrailer(it){
+  if(!it || (it.kind!=='movie' && it.kind!=='series')) return;
+  let key = HERO_TRAILER_CACHE[it.id];
   if(key===undefined){
     try{
       const tm = await Tmdb.fetchForItem(it);
       const m = tm && tm.trailerUrl ? tm.trailerUrl.match(/[?&]v=([\w-]{6,})/) : null;
       key = m ? m[1] : null;
     }catch(e){ key=null; }
-    REELS.trailerCache[it.id]=key;
+    HERO_TRAILER_CACHE[it.id]=key;
   }
-  // المستخدم ممكن يكون انتقل لشريحة تانية (أو سكّر الشاشة) قبل ما جواب
-  // TMDB يوصل — نتجاهله لو هيك، حتى ما يطلع فيديو عنوان غلط فوق شريحة تانية
-  if(myToken!==REELS.token || screen!=='reels') return;
-  if(key){
-    const media=$('reel_media'); if(!media) return;
-    media.innerHTML =
-      '<iframe src="https://www.youtube.com/embed/'+key+'?autoplay=1&mute=1&loop=1&playlist='+key+
-      '&controls=0&modestbranding=1&rel=0&playsinline=1" allow="autoplay" allowfullscreen></iframe>';
-  }
-}
-function moveReel(dir){
-  if(!REELS.items.length) return;
-  let n = REELS.idx+dir;
-  if(n<0) n = REELS.items.length-1;
-  if(n>REELS.items.length-1) n = 0;
-  REELS.idx = n;
-  renderReelSlide();
-}
-function handleReelsKey(e, K){
-  if(isBackKey(e)){ closeReels(); return; }
-  if(K.K_UP){ moveReel(-1); }
-  else if(K.K_DOWN){ moveReel(1); }
-  else if(K.K_OK){
-    const it=REELS.items[REELS.idx]; if(!it) return;
-    $('reels').classList.add('off'); // #reels أعلى طبقة (z-index) من #detail -- لازم نخفيها وإلا بتظل فوق شاشة التفاصيل
-    openDetail(it);
-  }
+  // لسا نفس العنصر معروض بالبانر؟ (المستخدم ممكن يكون دار/تنقّل قبل ما
+  // جواب TMDB يوصل) — لو تبدّل، نتجاهل الجواب حتى ما يطلع فيديو عنوان
+  // غلط فوق عنوان تاني.
+  if(!key || heroList[heroIdx]!==it) return;
+  if(screen!=='home') return; // الهوم مش ظاهر حاليًا (المستخدم جوا شاشة تانية) — ما داعي نحمّل فيديو ما حد شايفه
+  const hero=$('hero'); if(!hero) return;
+  const bg = hero.querySelector('.hbg'); if(!bg) return;
+  if(bg.querySelector('.hvid')) return; // انحط أصلًا (نداء مكرر)
+  const vid=document.createElement('div'); vid.className='hvid';
+  vid.innerHTML = '<iframe src="https://www.youtube.com/embed/'+key+'?autoplay=1&mute=1&loop=1&playlist='+key+
+    '&controls=0&modestbranding=1&rel=0&playsinline=1" allow="autoplay" allowfullscreen></iframe>';
+  bg.appendChild(vid);
 }
 
 // طلب صريح من المستخدم: اختيار قناة مباشرة (Live) من شاشة التصفّح لازم يشغّلها
@@ -2147,10 +2096,6 @@ function openDetail(item){
 function closeDetail(){
   $('detail').classList.add('off'); DET.item=null;
   if(DET.fromScreen==='browse'){ screen='browse'; focusBrowse(); return; }
-  // طلب صريح من المستخدم: التفاصيل ممكن تنفتح كمان من شاشة Reels الجديدة
-  // (زر OK فوق عنوان بالتصفّح العمودي) — الرجوع لازم يرجع بالضبط لنفس
-  // الشريحة بدل ما يقفز للهوم دايمًا.
-  if(DET.fromScreen==='reels'){ screen='reels'; $('reels').classList.remove('off'); renderReelSlide(); return; }
   screen='home';
   focusRowItem();
 }
@@ -4485,7 +4430,6 @@ window.onNativeBackKey = function(){
     closeBrowse(); return true;
   }
   if(screen==='detail'){ closeDetail(); return true; }
-  if(screen==='reels'){ closeReels(); return true; }
   if(screen==='epg'){ closeEpgGrid(); return true; }
   if(screen==='liveoverlay'){ closeLiveOverlay(); return true; }
   if(screen==='player'){ closePlayer(); return true; }
@@ -4494,7 +4438,7 @@ window.onNativeBackKey = function(){
     if(SET.zone==='content'){ SET.zone='side'; focusSetSide(); return true; }
     closeSettings(); return true;
   }
-  if(zone==='row'){ zone='nav'; focusNav(); clearTimeout(heroFocusSyncT); startHeroRotation(); return true; }
+  if(zone==='row'){ zone='nav'; focusNav(); clearTimeout(heroFocusSyncT); startHeroRotation(); scrollHomeToTop(); return true; }
   // تدرّج منطقي للرجوع: عند الجذر الحقيقي (الهوم + التركيز على الشريط
   // الجانبي) ما منخلي أول ضغطة Back تطلع من التطبيق فجأة — منمتصّها
   // ومنعرض تنبيه "اضغط رجوع مرة ثانية للخروج"، وإذا ضغط المستخدم Back
