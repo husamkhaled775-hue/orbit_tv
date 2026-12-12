@@ -901,6 +901,21 @@ let heroList = [TITLES[4],TITLES[5],TITLES[6]].map((t,i)=>mockItem(i+4,t));
 function updateHeroFromCatalog(movieItems, seriesItems){
   const real=[...(movieItems||[]).slice(0,4), ...(seriesItems||[]).slice(0,2)];
   if(!real.length) return;
+  // طلب حقيقي من المستخدم (فيديو حقيقي): صورة البانر كانت "تكبر" بعد كم
+  // ثانية من فتح التطبيق، كل مرة من جديد — حتى بعد إصلاح وقت حفظ الكاش
+  // (HomeCacheStore) سابقًا. السبب الحقيقي: هاي الدالة نفسها كانت تستبدل
+  // heroList بالكامل بعناصر جديدة (من تحميل الكتالوج الطازج اللي بيصير
+  // بكل فتح تطبيق، حتى لو الكاش أصلًا صحيح ومحسّن) بدون أي heroBackdrop
+  // عليها، فيرجع يظهر الشكل الصغير (بوستر بخلفية مموّهة) لحظيًا لين TMDB
+  // يرد من جديد ويكبّرها — بالضبط نفس "القفزة" يلي كانت مفروض تختفي. نحافظ
+  // هون على heroBackdrop المعروف مسبقًا (من heroList الحالية، جاية من الكاش
+  // أو من فتحة سابقة بنفس الجلسة) لأي عنصر بنفس المعرّف (id)، قبل ما نستبدل
+  // القائمة بالكامل.
+  const prevBackdropById={};
+  (heroList||[]).forEach(it=>{ if(it && it.id!=null && it.heroBackdrop) prevBackdropById[it.id]=it.heroBackdrop; });
+  real.forEach(it=>{
+    if(it && it.id!=null && prevBackdropById[it.id]) it.heroBackdrop=prevBackdropById[it.id];
+  });
   heroList=real;
   if(zone==='nav') startHeroRotation();
   enrichHeroPosters(real);
@@ -916,6 +931,7 @@ function enrichHeroPosters(list){
   if(!list) return;
   list.forEach(it=>{
     if(it.kind!=='movie' && it.kind!=='series') return;
+    if(it.heroBackdrop) return; // محفوظة مسبقًا (كاش/فتحة سابقة) — ما داعي نطلبها من TMDB من جديد
     Tmdb.backdropFor(it).then(hiRes=>{
       if(!hiRes) return;
       if(heroList!==list) return; // كتالوج/بانر تبدّل قبل ما يوصل الجواب
@@ -2414,6 +2430,7 @@ function enrichTop10Posters(row){
   if(!row || !row.items) return;
   row.items.forEach((it, i)=>{
     if(it.kind!=='movie' && it.kind!=='series') return;
+    if(it.poster && /image\.tmdb\.org/.test(it.poster)) return; // محفوظة مسبقًا (كاش/فتحة سابقة) — ما داعي نطلبها من TMDB من جديد
     Tmdb.posterFor(it).then(hiRes=>{
       if(!hiRes) return;
       if(homeRows[0]!==row) return; // الصف تبدّل (كتالوج جديد تحمّل) قبل ما يوصل الجواب — نتجاهله
@@ -2527,7 +2544,17 @@ async function loadHomePreviewRows(creds, vodCats, seriesCats){
     const movieItems=(vodStreams||[]).slice(0,20).map(xtreamVodToItem);
     const seriesItems=(seriesList||[]).slice(0,20).map(xtreamSeriesToItem);
     const top10Row=buildTop10Row([...movieItems, ...seriesItems]);
-    if(top10Row){ homeRows[0]=top10Row; enrichTop10Posters(top10Row); }
+    if(top10Row){
+      // نفس إصلاح البانر فوق بالضبط (updateHeroFromCatalog): نحافظ على
+      // poster المحسّن من TMDB المعروف مسبقًا لنفس العنصر (id) من صف Top 10
+      // القديم (جاي من الكاش أو فتحة سابقة بنفس الجلسة)، قبل ما نستبدل الصف
+      // بالكامل — حتى ما ترجع صورته تصغر لحظيًا بانتظار TMDB من جديد.
+      const prevTop10PosterById={};
+      const oldTop10 = homeRows[0];
+      if(oldTop10 && oldTop10.items) oldTop10.items.forEach(it=>{ if(it && it.id!=null && it.poster) prevTop10PosterById[it.id]=it.poster; });
+      top10Row.items.forEach(it=>{ if(it && it.id!=null && prevTop10PosterById[it.id]) it.poster=prevTop10PosterById[it.id]; });
+      homeRows[0]=top10Row; enrichTop10Posters(top10Row);
+    }
     homeRows[1]=buildContinueWatchingRow([...movieItems, ...seriesItems]);
     if(movieItems.length) homeRows[2]={id:'trending', title:'Latest Movies', items:movieItems};
     if(seriesItems.length) homeRows[3]={id:'popular', title:'Latest Series', items:seriesItems};
@@ -3678,7 +3705,14 @@ function openLiveOverlay(item){
   const creds=CredsStore.load();
   const url=buildStreamUrl(creds, item.xtream);
   if(!url){ toast('Log in first'); return; }
-  if(tryLaunchExternalPlayer(url)) return;
+  // طلب صريح من المستخدم (بعد فيديو حقيقي من جهازه): القنوات المباشرة
+  // صارت دايمًا تشتغل بالمشغّل الداخلي للتطبيق (نفس شاشة اللايف المبنية)،
+  // حتى لو إعداد "External player" مفعّل — لأنه تسليم القناة لتطبيق خارجي
+  // (VLC مثلًا) كان يحتاج ضغطة تشغيل يدوية أول ما يفتح/يجهّز التطبيق
+  // الخارجي نفسه أول مرة، وهاد بالضبط اللي ضايقه. الأفلام/المسلسلات (VOD)
+  // أصلًا موجودة عندها محرّك VLC مدمج جوا التطبيق نفسه (راجع openPlayer
+  // تحت)، فإعداد "External player" ما عاد يأثر فعليًا على أي شي بالتطبيق —
+  // بس تركناه بالإعدادات كاختيار قديم بدل ما نحذفه فجأة.
   // نفس مبدأ DET.fromScreen: المعاينة ممكن تُفتح من شاشة التفاصيل (زر Play)
   // أو من دليل البرامج الشبكي (يرجع لـ'browse' أصلًا قبل ما يفتحها) — نرجع
   // بالضبط لنفس الشاشة عند الرجوع
