@@ -116,8 +116,25 @@
   #hero .hbg{position:absolute;inset:0;transition:opacity .5s ease;opacity:1}
   #hero .hbg_blur{position:absolute;inset:-5%;background-size:cover;background-position:center;
     filter:blur(28px) brightness(.5);transform:scale(1.08)}
-  #hero .hbg_fg{position:absolute;inset:0;background-size:contain;background-position:center;
-    background-repeat:no-repeat}
+  /* طلب صريح من المستخدم (صورة من جهازه، نسخة 132): لما كانت .hbg_fg تاخد
+     كامل مستطيل البانر (inset:0 -- عريض جدًا بالعرض، طويل جدًا بالارتفاع
+     لأنه البانر صار 100vh)، صورة البوستر العمودية (contain) كانت تطلع
+     شريط رفيع جدًا بالنص محاط بفراغ أسود كبير يمين ويسار -- طلب "مربع
+     مش مستطيل". الحل: صندوق .hbg_fg نفسه صار مربّع (العرض = الارتفاع،
+     محسوب بالجافاسكربت = ارتفاع البانر الفعلي، راجع renderHeroFor/
+     sizeHeroFgSquare) وموضوع بنص الشاشة أفقيًا -- بما إنه البوستر نفسه
+     قريب من نسبة 2:3 (عمودي)، وبصندوق مربّع، فراغ الـcontain يصير أقل
+     بكثير من صندوق طويل رفيع. */
+  /* طلب صريح من المستخدم (صورة مرجعية بعتها كذا مرة + توضيح نصي، نسخة 132):
+     "كتابة عاى اليسار والصورة على اليمين شرط اظهار الصورة كامل بدون قص ولا
+     اظهار الخلفية السادة" -- يعني تخطيط بعمودين: النص (العنوان/الوصف)
+     عاليسار (موجود أصلًا، .hinfo) وصورة البوستر الحقيقية كاملة بدون قص
+     (contain) محصورة بالجزء الأيمن بس من البانر -- مش مكبّرة/محاذية بالنص
+     ولا خلفية مموّهة (.hbg_blur) ورا الصورة. نسب ثابتة (right:0/width:50%)
+     بدل ما نحسبها بالجافاسكربت -- نسبة مئوية من BOX الأب شغالة صح دايمًا
+     (بعكس وحدة vh يلي عندها علّة بجهاز المستخدم، راجع fixHeroHeightPx).*/
+  #hero .hbg_fg{position:absolute;top:0;right:0;width:52%;height:100%;background-size:contain;
+    background-position:center;background-repeat:no-repeat}
   /* طلب صريح من المستخدم: صورة مرجعية بعتها لبانر تطبيق تاني تاخد العرض
      كامل حافة لحافة وتبيّن الشخصيات بوضوح وبحجم كبير، مش blur+contain.
      هاد ممكن صح بس لما يكون مصدر الصورة نفسه أصلًا أفقي ومصمم لهيك استخدام
@@ -941,7 +958,12 @@ const homeRows = [
 // حقيقية أول ما الكتالوج يتحمّل (راجع updateHeroFromCatalog تحت).
 let heroList = [TITLES[4],TITLES[5],TITLES[6]].map((t,i)=>mockItem(i+4,t));
 function updateHeroFromCatalog(movieItems, seriesItems){
-  const real=[...(movieItems||[]).slice(0,4), ...(seriesItems||[]).slice(0,2)];
+  // طلب صريح من المستخدم (2026-12-12): "تغيير بانر عشر افلام او مسلسل
+  // وليس 2" -- البانر كان يدور بين 4 أفلام + 2 مسلسل بس (6 بالمجموع، وبما
+  // إنه مصدر "يعرض حاليًا" أحيانًا بيرجع أفلام ومسلسل أقل من هيك، كان
+  // يطلع عمليًا 2 بس بالتجربة). رفعناها لـ7 أفلام + 3 مسلسل (10 بالمجموع)
+  // لما يكون المصدر فيه هالقد عناوين.
+  const real=[...(movieItems||[]).slice(0,7), ...(seriesItems||[]).slice(0,3)];
   if(!real.length) return;
   // طلب حقيقي من المستخدم (فيديو حقيقي): صورة البانر كانت "تكبر" بعد كم
   // ثانية من فتح التطبيق، كل مرة من جديد — حتى بعد إصلاح وقت حفظ الكاش
@@ -1033,27 +1055,24 @@ function renderHeroFor(it){
     $('hero').insertBefore(bg, $('hero').firstChild);
     LazyImg.loadNow(full);
   } else if(it.poster){
-    // بلاغ حقيقي من المستخدم (صورة من جهازه، نسخة 131): لما العنوان ما عنده
-    // صورة خلفية أفقية حقيقية من TMDB (heroBackdrop) ومنستخدم صورة البوستر
-    // العمودية الخام (it.poster) بدالها، استخدام نفس طبقة cover المعمولة
-    // للصور الأفقية (تجربة سابقة، راجع فرع heroBackdrop) بيعطي قص شديد
-    // جدًا (zoom مبالغ فيه على وش/كتف الممثل بس، باقي الصورة مقصوصة
-    // بالكامل) — لأنه cover بيكبّر الصورة العمودية حسب العرض مش الارتفاع.
-    // المستخدم طلب صراحة: "تصغير الصور يظهر ممثلين واسم الفيلم... على عرض
-    // شاشة كاملة" -- يعني بدو يشوف الصورة كاملة (الممثلين/التكوين الحقيقي)
-    // حتى لو الصورة نفسها (العمودية) ما تملي عرض الصندوق بالكامل، مش بدو
-    // zoom مقصوص. رجّعنا لأسلوب الطبقتين (.hbg_blur + .hbg_fg، موجودتين
-    // بالـCSS أصلًا بس كانتا معطّلتين): طبقة خلفية مموّهة مكبّرة (blur) تملي
-    // الصندوق بالكامل بدون فراغ أسود، وفوقها نفس الصورة بالحجم الحقيقي
-    // بدون أي قص (contain) -- البانر نفسه يضل عرض الشاشة كاملة (100vh)
-    // زي ما هو، بس محتوى الصورة يبين كامل غير مقصوص.
-    const blur=document.createElement('div'); blur.className='hbg_blur';
-    blur.style.backgroundImage=POSTER_LOADING_BG; blur.dataset.src=it.poster;
+    // بلاغ حقيقي من المستخدم (صور من جهازه + صورة مرجعية Clayface بعتها
+    // كذا مرة، نسخة 131→132): لما العنوان ما عنده صورة خلفية أفقية حقيقية
+    // من TMDB (heroBackdrop) ومنستخدم صورة البوستر العمودية الخام
+    // (it.poster) بدالها: محاولة cover (قص شديد/zoom) رفضها، ومحاولة
+    // blur+contain بالنص (مربّع بنص الشاشة) رفضها برضه -- وضّح بالنص
+    // الأخير بالظبط يلي بده إياه، مطابق لنفس الصورة المرجعية يلي بعتها
+    // أكتر من مرة: "كتابة عاليسار والصورة على اليمين شرط اظهار الصورة
+    // كامل بدون قص ولا اظهار الخلفية السادة" -- يعني بدون طبقة blur
+    // إطلاقًا (خلفية صلبة/بسيطة بدالها، نفس it.bg المستخدم بالحالة التالتة
+    // تحت لما ما في صورة إطلاقًا)، والصورة الحقيقية (contain، بدون قص)
+    // محصورة بالجزء الأيمن بس من البانر (راجع #hero .hbg_fg: right:0;
+    // width:52%)، والنص (.hinfo) أصلًا عاليسار (inset-inline-start:104px).
+    bg.style.background=it.bg;
     const fg=document.createElement('div'); fg.className='hbg_fg';
     fg.style.backgroundImage=POSTER_LOADING_BG; fg.dataset.src=it.poster;
-    bg.appendChild(blur); bg.appendChild(fg);
+    bg.appendChild(fg);
     $('hero').insertBefore(bg, $('hero').firstChild);
-    LazyImg.loadNow(blur); LazyImg.loadNow(fg);
+    LazyImg.loadNow(fg);
   } else {
     bg.style.background=it.bg;
     $('hero').insertBefore(bg, $('hero').firstChild);
