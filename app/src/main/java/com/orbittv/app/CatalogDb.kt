@@ -19,7 +19,7 @@ import org.json.JSONObject
  * (Streaming Parser على خيط خلفي يكتب دفعات مباشرة هون بدون تحميل كل الكتالوج
  * بالذاكرة دفعة وحدة).
  */
-class CatalogDb(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "orbit_catalog.db", null, 3) {
+class CatalogDb(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "orbit_catalog.db", null, 4) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -38,16 +38,34 @@ class CatalogDb(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "orbit_
                 "epg_channel_id TEXT NOT NULL DEFAULT '', " +
                 // امتداد الحاوية (mp4/mkv/ts...) — لازم لبناء رابط تشغيل الفيلم/
                 // الحلقة الصحيح (راجع container_extension بـCatalogImport.kt)
-                "container_extension TEXT NOT NULL DEFAULT ''" +
+                "container_extension TEXT NOT NULL DEFAULT '', " +
+                // تاريخ إضافة العنصر بسيرفر المزوّد (حقل "added" بردود Xtream،
+                // ثواني يونكس) — طلب صريح من المستخدم: بانر الهوم كان يدور بس
+                // على أول 4-6 عناصر من أول تصنيف (ترتيب عشوائي حسب السيرفر)،
+                // مش فعليًا "أحدث المضاف". هاد العمود بيخلينا نرتب تنازليًا
+                // ونختار فعليًا الأحدث إضافة. لو السيرفر ما بيرجّع هالحقل، تضل
+                // القيمة 0 لكل شي وما يتغيّر أي سلوك قديم (تدهور آمن).
+                "added_at INTEGER NOT NULL DEFAULT 0" +
                 ")"
         )
         db.execSQL("CREATE INDEX idx_type_cat ON items(type, category_id)")
         db.execSQL("CREATE INDEX idx_name_lower ON items(name_lower)")
+        db.execSQL("CREATE INDEX idx_type_added ON items(type, added_at)")
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        db.execSQL("DROP TABLE IF EXISTS items")
-        onCreate(db)
+        // من 3 لـ4: إضافة عمود added_at بس (ALTER TABLE)، مش حذف/إعادة بناء
+        // الجدول كامل — لو عملنا DROP+onCreate هون كان رح يفرض على كل
+        // مستخدم حالي إعادة استيراد الكتالوج الكامل من جديد أول ما يفتح
+        // Movies/Series بعد هالتحديث (ممكن يكون بطيء لاشتراكات كبيرة)،
+        // وهاد بالضبط نوع التراجع يلي المستخدم اشتكى منه قبل هيك بزر
+        // Refresh (راجع تعليق refreshCatalogAndCleanup بـindex.html).
+        // ALTER TABLE ADD COLUMN يحافظ على كل البيانات المستوردة مسبقًا
+        // (added_at بتضل 0 للسطور القديمة لحد ما تنعاد استيرادها طبيعيًا).
+        if (oldVersion < 4) {
+            try { db.execSQL("ALTER TABLE items ADD COLUMN added_at INTEGER NOT NULL DEFAULT 0") } catch (ignored: Exception) { }
+            try { db.execSQL("CREATE INDEX IF NOT EXISTS idx_type_added ON items(type, added_at)") } catch (ignored: Exception) { }
+        }
     }
 
     fun clearType(type: String) {
@@ -129,6 +147,39 @@ class CatalogDb(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "orbit_
                 "SELECT uid,type,category_id,name,icon,rating,year,stream_id,epg_channel_id,container_extension FROM items " +
                     "WHERE $where ORDER BY name_lower LIMIT ? OFFSET ?",
                 fullArgs
+            ).use { c ->
+                while (c.moveToNext()) {
+                    val o = JSONObject()
+                    o.put("uid", c.getString(0) ?: "")
+                    o.put("type", c.getString(1) ?: "")
+                    o.put("category_id", c.getString(2) ?: "")
+                    o.put("name", c.getString(3) ?: "")
+                    o.put("icon", c.getString(4) ?: "")
+                    o.put("rating", c.getString(5) ?: "")
+                    o.put("year", c.getString(6) ?: "")
+                    o.put("stream_id", c.getLong(7))
+                    o.put("epg_channel_id", c.getString(8) ?: "")
+                    o.put("container_extension", c.getString(9) ?: "")
+                    out.put(o)
+                }
+            }
+        } catch (e: Exception) { }
+        return out
+    }
+
+    // طلب صريح من المستخدم: بانر الهوم (والصفوف "الأحدث") بدها تعرض فعليًا
+    // أحدث الأفلام/المسلسلات المضافة بالاشتراك، مش بس أول تصنيف بترتيب
+    // عشوائي. هون نرتب تنازليًا حسب added_at (تاريخ إضافة العنصر بسيرفر
+    // المزوّد نفسه) عبر كل التصنيفات. لو السيرفر ما بيرجّع "added" إطلاقًا
+    // (added_at=0 للكل)، النتيجة بترجع بترتيب الإدراج العادي بقاعدة البيانات
+    // — نفس سلوك قديم آمن، مش أسوأ من قبل.
+    fun queryNewest(type: String, limit: Int): JSONArray {
+        val out = JSONArray()
+        try {
+            readableDatabase.rawQuery(
+                "SELECT uid,type,category_id,name,icon,rating,year,stream_id,epg_channel_id,container_extension FROM items " +
+                    "WHERE type=? ORDER BY added_at DESC LIMIT ?",
+                arrayOf(type, limit.toString())
             ).use { c ->
                 while (c.moveToNext()) {
                     val o = JSONObject()

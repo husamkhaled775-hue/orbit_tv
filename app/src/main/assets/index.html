@@ -4390,7 +4390,22 @@ window.onNativeMediaKey = function(androidKeyCode, action){
    لو في بيانات دخول محفوظة: نفتح الهوم فورًا بالبيانات التجريبية (ما نوقف
    الواجهة بانتظار الشبكة)، ونتحقق من صلاحية الحساب + نجلب الكتالوج الحقيقي
    بالخلفية. لو ما في بيانات محفوظة، أو انتهت صلاحيتها: شاشة تسجيل الدخول. */
+// بلاغ حقيقي من المستخدم + صور/فيديو من جهازه الحقيقي: بانر الهوم بالـCSS
+// معمول height:100vh (عرض الشاشة كامل)، بس على جهازه الفعلي (صندوق
+// IPTV رخيص، WebView قديم) طلعت وحدة vh ما بتتصرف صح -- البانر كان يطلع
+// شريحة صغيرة بالأعلى بس (مش عرض الشاشة كامل إطلاقًا) رغم إنه الكود
+// بالضبط نفسه زي ما هو. هاد علّة معروفة بنسخ WebView/أندرويد قديمة
+// (حساب vh مش دقيق، خصوصًا بدون محرك Chromium حديث). الحل الموثوق: نحسب
+// الارتفاع الحقيقي بجافاسكربت (window.innerHeight -- قيمة موثوقة بكل
+// محركات العرض) ونفرضه مباشرة كـpixel بدل الاعتماد على وحدة vh، فمهما
+// كان سلوك المحرك مع vh، البانر رح ياخد فعليًا ارتفاع الشاشة الحقيقي.
+function fixHeroHeightPx(){
+  const hero=$('hero'); if(!hero) return;
+  hero.style.height = window.innerHeight + 'px';
+}
+window.addEventListener('resize', fixHeroHeightPx);
 function boot(){
+  fixHeroHeightPx();
   applyAppearanceFromSettings();
   applySectionsToSidebar();
   // نستخدم آخر نسخة حقيقية محفوظة محليًا (راجع HomeCacheStore فوق) بدل

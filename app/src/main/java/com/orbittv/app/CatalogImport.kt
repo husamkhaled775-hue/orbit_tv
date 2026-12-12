@@ -50,6 +50,11 @@ object CatalogImport {
                     // فعليًا برد get_vod_streams نفسه (مش بس get_vod_info)، فنخزّنه
                     // هون من أول استيراد بدل ما نضطر نسوي طلب إضافي لكل فيلم على حدا
                     var containerExt = ""
+                    // تاريخ الإضافة (حقل "added" بردود Xtream، ثواني يونكس كنص) —
+                    // طلب صريح من المستخدم: بانر الهوم بدو يعرض فعليًا أحدث
+                    // المضاف، مش أول عنصر بأول تصنيف. لو الحقل مش موجود أو مش
+                    // رقم صحيح، تضل القيمة 0 (تدهور آمن — راجع CatalogDb.queryNewest).
+                    var addedAt = 0L
                     while (reader.hasNext()) {
                         when (reader.nextName()) {
                             "stream_id", "series_id" -> streamId = readLong(reader)
@@ -60,6 +65,7 @@ object CatalogImport {
                             "releaseDate", "release_date" -> { val v = readString(reader); if (year.isEmpty() && v.length >= 4) year = v.substring(0, 4) }
                             "category_id" -> { val v = readString(reader); if (v.isNotEmpty()) catId = v }
                             "container_extension" -> containerExt = readString(reader)
+                            "added" -> addedAt = readLong(reader)
                             // epg_channel_id: مفتاح ربط القناة المباشرة بجدول EPG
                             // (xmltv) — موجود بس بردود get_live_streams
                             "epg_channel_id" -> epgChannelId = readString(reader)
@@ -80,6 +86,7 @@ object CatalogImport {
                         cv.put("stream_id", streamId)
                         cv.put("epg_channel_id", epgChannelId)
                         cv.put("container_extension", containerExt)
+                        cv.put("added_at", addedAt)
                         batch.add(cv)
                         imported++
                     }
