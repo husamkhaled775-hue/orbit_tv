@@ -4463,39 +4463,13 @@ window.onNativeMediaKey = function(androidKeyCode, action){
 // الارتفاع الحقيقي بجافاسكربت (window.innerHeight -- قيمة موثوقة بكل
 // محركات العرض) ونفرضه مباشرة كـpixel بدل الاعتماد على وحدة vh، فمهما
 // كان سلوك المحرك مع vh، البانر رح ياخد فعليًا ارتفاع الشاشة الحقيقي.
-// تشخيص مؤقت (نسخة 132): المستخدم أكّد -- صورة جديدة وحقيقية من جهازه بعد
-// تثبيت نسخة 131 (آخر نسخة، فحصها من Settings) -- إنه البانر لسا شريط
-// صغير رغم محاولتين فرض pixel height (مرة وحدة بـ130، وبتكرار 6 مرات
-// بـ131). هذا معناه نظريتنا عن "تأخر قياس window.innerHeight" غلط أو
-// غير كافية، وما في داعي نخمن تصليح ثالث بدون دليل حقيقي. بدل هيك، حطينا
-// طبقة نص تشخيصي صغيرة ثابتة بأسفل يسار الشاشة (ما بتأثر على استخدام
-// التطبيق) بتوري بالضبط: innerHeight, documentElement.clientHeight,
-// screen.height/availHeight (قياس الشاشة الحقيقي من نظام أندرويد نفسه،
-// مش من WebView)، وارتفاع #hero الفعلي المرسوم (getBoundingClientRect)
-// بعد ما نحاول نفرضه. لما يبعت صورة فيها هالنص، نعرف بالضبط وين المشكلة:
-// هل القيمة يلي منحسبها غلط من الأساس (يبقى حل القياس)، أو إنها صح بس
-// مش منعکسة فعليًا عالـ#hero (يبقى في شي تاني عم يلغي الـstyle أو
-// يقص الـbox -- overflow/max-height/إلخ).
-function updateHeroDebugOverlay(heroEl, computedH){
-  let dbg=$('hero_debug_overlay');
-  if(!dbg){
-    dbg=document.createElement('div');
-    dbg.id='hero_debug_overlay';
-    dbg.style.cssText='position:fixed;left:4px;bottom:4px;z-index:999999;'+
-      'background:rgba(0,0,0,.75);color:#0f0;font:10px monospace;'+
-      'padding:3px 6px;border-radius:4px;pointer-events:none;white-space:pre;line-height:1.4';
-    document.body.appendChild(dbg);
-  }
-  const rect = heroEl.getBoundingClientRect();
-  dbg.textContent =
-    'innerH=' + window.innerHeight +
-    ' docClientH=' + document.documentElement.clientHeight +
-    ' screenH=' + (window.screen ? window.screen.height : '?') +
-    ' availH=' + (window.screen ? window.screen.availHeight : '?') +
-    '\ncomputedSetH=' + computedH +
-    ' heroStyleH=' + heroEl.style.height +
-    ' heroRectH=' + Math.round(rect.height);
-}
+// تشخيص مؤقت كان هون (نسخة 132→135): طبقة نص صغيرة خضرا بأسفل يسار
+// الشاشة توري innerHeight/clientHeight/screen.height/ارتفاع #hero الفعلي،
+// حطيناها لحتى نعرف سبب مشكلة "البانر شريط صغير" الحقيقي. المستخدم بعت
+// صورة فيها القيم (كلها متطابقة، 540=540)، يعني القياس كان صحيح من
+// الأساس -- المشكلة الحقيقية طلعت بمكان تاني (تخطيط الصورة نفسها، مش
+// ارتفاع البانر). بما إنه حققنا الغرض منها واستفدنا، وصارت مجرد نص زايد
+// على الشاشة (المستخدم سأل "شو هاد؟")، شلناها.
 function fixHeroHeightPx(){
   const hero=$('hero'); if(!hero) return;
   // أوثق قيمة متوفرة لارتفاع الشاشة الحقيقي: نفضّل document.documentElement
@@ -4504,7 +4478,6 @@ function fixHeroHeightPx(){
   // window.innerHeight كبديل.
   const h = document.documentElement.clientHeight || window.innerHeight;
   if(h > 0) hero.style.height = h + 'px';
-  updateHeroDebugOverlay(hero, h);
 }
 window.addEventListener('resize', fixHeroHeightPx);
 window.addEventListener('orientationchange', fixHeroHeightPx);
