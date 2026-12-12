@@ -115,7 +115,7 @@
      أي z-index صريح هون رح يغطّي التدرّج الداكن والنص فوق البانر بالكامل. */
   #hero .hbg{position:absolute;inset:0;transition:opacity .5s ease;opacity:1}
   #hero .hbg_blur{position:absolute;inset:-5%;background-size:cover;background-position:center;
-    filter:blur(28px) brightness(.5);transform:scale(1.08)}
+    filter:blur(42px) brightness(.4) saturate(.8);transform:scale(1.1)}
   /* طلب صريح من المستخدم (صورة من جهازه، نسخة 132): لما كانت .hbg_fg تاخد
      كامل مستطيل البانر (inset:0 -- عريض جدًا بالعرض، طويل جدًا بالارتفاع
      لأنه البانر صار 100vh)، صورة البوستر العمودية (contain) كانت تطلع
@@ -165,6 +165,16 @@
      اصطناعية فيها دائرة "FACE" بنفس موضع الوجه النموذجي بصور backdrop). */
   #hero .hbg_backdrop{position:absolute;inset:0;background-size:cover;background-position:center 15%;
     background-repeat:no-repeat}
+  /* طلب صريح من المستخدم (2026-12-12): "ضبط التمويه/الألوان أكثر" -- بعد
+     ما رفض فكرة شعار شفاف+صور ممثلين (بديل مختلف كليًا)، طلب بس نحسّن
+     التمويه الحالي ليصير أكثر اتساقًا مع لون خلفية التطبيق (var(--bg)).
+     هاد طبقة "فينييت" عامة فوق أي صورة بانر (TMDB backdrop الحقيقي أو
+     البوستر الخام المموّه) -- دائرة شفافة بالنص تتلاشى تدريجيًا للون
+     خلفية التطبيق نفسه عند الحواف، فحواف الصورة (مهما كان مصدرها) تختفي
+     تمامًا جوا لون الخلفية بدل ما توقف فجأة كمستطيل/قص واضح. فوق .hbg
+     (الصورة) ومباشرة تحت .hgrad (التدرّج الداكن لقراءة النص). */
+  #hero .hvignette{position:absolute;inset:0;pointer-events:none;
+    background:radial-gradient(ellipse 80% 90% at 50% 45%,transparent 35%,var(--bg) 100%)}
   #hero .hgrad{position:absolute;inset:0;
     background:linear-gradient(0deg,var(--bg) 0%,rgba(11,12,16,.2) 55%,rgba(11,12,16,.55) 100%),
     linear-gradient(90deg,rgba(11,12,16,.85) 0%,rgba(11,12,16,.25) 45%,transparent 75%)}
@@ -760,6 +770,7 @@
 
   <div id="home_scroll">
     <div id="hero">
+      <div class="hvignette"></div>
       <div class="hgrad"></div>
       <div class="hinfo">
         <div class="htitle" id="htitle">—</div>
