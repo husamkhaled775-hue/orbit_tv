@@ -811,6 +811,30 @@ class MainActivity : Activity() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 return request.url.scheme != "file"
             }
+            // فيديو حقيقي من المستخدم بعد بناء سابق أضاف الـoverride فوق: التطبيق
+            // الحقيقي ليوتيوب انفتح برضو ("There was a player configuration
+            // error" -- رسالة خطأ تطبيق يوتيوب نفسه ظاهرة فوق شاشة سودا، مش
+            // واجهة تطبيقنا). السبب الأرجح: صندوق IPTV هاد بيشغّل نسخة WebView
+            // قديمة بتستخدم الـoverload المهجور (deprecated) الآخذ String بدل
+            // WebResourceRequest -- النظام بيستدعي الوحدة يلي يدعمها هو بس،
+            // فلو بس عندنا الوحدة الجديدة (API 24+) وجهازه بيستخدم القديمة،
+            // override فوق ما كان ينفّذ إطلاقًا. هلأ نضيف نفس المنطق بالوحدتين
+            // الاثنتين، يغطّي كل نسخ أندرويد/WebView.
+            @Deprecated("Deprecated in Java")
+            override fun shouldOverrideUrlLoading(view: WebView, url: String): Boolean {
+                return !url.startsWith("file:")
+            }
+        }
+        // حماية إضافية: لو صفحة يوتيوب المُضمّنة حاولت تفتح نافذة/تبويب جديد
+        // (window.open) بدل تنقّل مباشر بنفس الإطار -- هاد المسار بيمر عبر
+        // WebChromeClient.onCreateWindow، مش WebViewClient.shouldOverrideUrlLoading
+        // فوق، فلازم نمنعه صراحة هون كمان (إرجاع false = لا تفتح أي نافذة جديدة).
+        web.settings.javaScriptCanOpenWindowsAutomatically = false
+        web.settings.setSupportMultipleWindows(false)
+        web.webChromeClient = object : WebChromeClient() {
+            override fun onCreateWindow(
+                view: WebView, isDialog: Boolean, isUserGesture: Boolean, resultMsg: android.os.Message
+            ): Boolean = false
         }
         web.addJavascriptInterface(Bridge(), "Native")
         web.loadUrl("file:///android_asset/index.html")
