@@ -2571,6 +2571,35 @@ function buildTop10Row(items){
   const ordered = ranked.length>=5 ? ranked.slice().sort((a,b)=>(parseFloat(b.rating)||0)-(parseFloat(a.rating)||0)) : pool;
   return {id:'top10', title:'Top 10', items:ordered.slice(0,10)};
 }
+// صفّان إضافيان بالهوم حسب سنة الإنتاج -- طلب صريح من المستخدم (2026-12-12):
+// "بدي صفوف بالهوم مرتبة حسب سنة الإنتاج (2026 / 2027 / يعرض حاليًا)".
+// سنة الإنتاج هون آتية مباشرة من بيانات المزوّد نفسه (it.year -- نفس الحقل
+// المعروض أصلًا ببادج البانر/التفاصيل)، مش استنتاج من اسم العنوان. بما إنه
+// "الآن" هو سنة 2026، صف "يعرض حاليًا" وصف "2026" نفس الشي فعليًا، فدمجناهم
+// بصف واحد وصف "2027" منفصل للعناوين يلي المزوّد حطها بسنة الجاية (شائع
+// بقوائم IPTV للمحتوى "القريب/الجديد"). نقرأ من قاعدة الكتالوج المحلية
+// (SQLite -- نفس مصدر شاشات Movies/Series Browse، عبر nativeQueryCatalog)
+// بدون تحديد تصنيف معيّن حتى نغطي الاشتراك كامل، مش بس أول تصنيف متل
+// loadHomePreviewRows فوق. لو قاعدة الكتالوج المحلية لسا فاضية (المستخدم
+// لسا ما فتح Movies/Series ولا مرة)، الصفوف هاي بترجع فاضية بهدوء بدون أي
+// خطأ -- مش عطل، بس ما في بيانات كافية لحد هلأ.
+function buildYearRow(id, title, items, year){
+  const pool=(items||[]).filter(it=>it && String(it.year)===String(year));
+  if(!pool.length) return null;
+  return {id, title, items:pool.slice(0,20)};
+}
+function loadHomeYearRows(){
+  try{
+    const vodItems=(nativeQueryCatalog('vod','','',0,400)||[]).map(browseItemToCard);
+    const seriesItems=(nativeQueryCatalog('series','','',0,400)||[]).map(browseItemToCard);
+    const all=[...vodItems, ...seriesItems];
+    const currentYear=new Date().getFullYear();
+    const nowRow=buildYearRow('year_now','يعرض حاليًا',all,currentYear);
+    const nextRow=buildYearRow('year_next',String(currentYear+1),all,currentYear+1);
+    if(nowRow) homeRows[4]=nowRow;
+    if(nextRow) homeRows[5]=nextRow;
+  }catch(e){ /* صفوف إضافية غير أساسية -- أي فشل هون ما يأثر على باقي الهوم */ }
+}
 // تحسين جودة/تناسق صور صف Top 10 تحديدًا — طلب صريح من المستخدم (صورة
 // حقيقية من جهازه: بوسترات الصف غير متناسقة الحجم/القص لأنها أيقونة
 // المزوّد الخام stream_icon/cover، يلي جودتها وأبعادها تختلف كتير من قناة
@@ -2713,6 +2742,7 @@ async function loadHomePreviewRows(creds, vodCats, seriesCats){
     homeRows[1]=buildContinueWatchingRow([...movieItems, ...seriesItems]);
     if(movieItems.length) homeRows[2]={id:'trending', title:'Latest Movies', items:movieItems};
     if(seriesItems.length) homeRows[3]={id:'popular', title:'Latest Series', items:seriesItems};
+    loadHomeYearRows();
     renderRows();
     updateHeroFromCatalog(movieItems, seriesItems);
     HomeCacheStore.save(homeRows, heroList);

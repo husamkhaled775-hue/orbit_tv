@@ -723,7 +723,17 @@ class MainActivity : Activity() {
             allowUniversalAccessFromFileURLs = true
             allowFileAccessFromFileURLs = true
             mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
-            cacheMode = WebSettings.LOAD_DEFAULT
+            // بلاغ حقيقي من المستخدم: بعد كل تحديث، أول ما يفتح التطبيق
+            // بيبيّن تصميم الواجهة *القديم* (قبل التحديث) لثانية قبل ما
+            // يرجع يتحدّث للتصميم الجديد. السبب: LOAD_DEFAULT بيخلي WebView
+            // يحتفظ بنسخة مخزّنة (disk cache) لصفحة index.html نفسها حسب
+            // رابطها (file:///android_asset/index.html) من قبل التحديث،
+            // ويعرضها أول شي لحد ما يتأكد إنها قديمة ويعيد التحميل -- هاد
+            // بالضبط الوميض يلي وصفه. بما إنه الصفحة محمّلة من ملفات
+            // التطبيق المحلية أصلًا (سريعة فورًا، ما إلها أي فايدة حقيقية من
+            // الكاش)، LOAD_NO_CACHE يمنع هالتخزين نهائيًا ويضمن إنه كل فتح
+            // للتطبيق (خصوصًا بعد تحديث) يعرض آخر نسخة فعلية من أول لحظة.
+            cacheMode = WebSettings.LOAD_NO_CACHE
         }
         web.webViewClient = object : WebViewClient() {
             // بروكسي داخلي لطلبات Xtream API: صفحة الويب (file://) ما بتقدر تعمل
