@@ -414,20 +414,14 @@
   .login_art{flex:0 0 auto;width:min(38vw,620px);aspect-ratio:814/927;
     background-image:var(--login-art);background-size:contain;background-repeat:no-repeat;background-position:center}
   @media (max-width:900px){ .login_art{display:none} }
-  /* طلب صريح من المستخدم: لوحة المفاتيح الافتراضية تطلع يسار الحقول (مش
-     تحتها متل قبل) وقت التحرير الفعلي — .login_wrap صارت صف أفقي (لوحة
-     مفاتيح + عمود حقول) بدل عمود واحد. لمّا اللوحة مقفلة (.off) بتختفي
-     تمامًا من الـflex فعمود الحقول يرجع ياخذ العرض الطبيعي لحاله. وقت فتح
-     اللوحة (#login.kb-open) منخفي صورة الديكور الجانبية عشان نفسح مجال
-     حقيقي للوحة من غير ما نصغّر الحقول أو نطفح عن عرض الشاشة. */
-  .login_wrap{flex:1 1 480px;max-width:640px;min-width:0;display:flex;gap:26px;align-items:flex-start}
-  #login.kb-open .login_art{display:none}
-  #login.kb-open .login_wrap{max-width:1060px}
-  .login_fields{flex:1 1 360px;min-width:0}
-  @media (max-width:1050px){
-    .login_wrap{flex-direction:column}
-    .loginkb{width:100%!important}
-  }
+  /* طلب صريح من المستخدم (2026-12-12، بيلغي طلب سابق كان عم يحطها يسار
+     الحقول): لوحة المفاتيح الافتراضية ترجع تظهر تحت الحقول (نفس الصفحة،
+     عمود واحد)، مش عمود جنب عمود — وصورة الديكور الجانبية تضل ظاهرة
+     دايمًا (ما في داعي نخفيها، الصف صار عمودي مش أفقي فما في ضيق مساحة
+     أفقي زي قبل). */
+  .login_wrap{flex:1 1 480px;max-width:640px;min-width:0;display:flex;flex-direction:column;gap:18px}
+  .login_fields{min-width:0;order:1}
+  .loginkb{order:2}
   .login_logo{width:100%;aspect-ratio:849/278;
     background-image:var(--login-logo);background-size:contain;background-repeat:no-repeat;background-position:center;
     margin-bottom:22px}
@@ -457,8 +451,17 @@
   /* لوحة مفاتيح افتراضية يتحكم فيها الريموت بالكامل (D-pad + OK) — بديل
      كامل عن الاعتماد على لوحة مفاتيح الجهاز/الماوس لإدخال Server/Username/
      Password، بناءً على طلب صريح من المستخدم */
-  .loginkb{flex:0 0 480px;width:480px}
+  .loginkb{width:100%}
   .loginkb.off{display:none}
+  /* طلب صريح من المستخدم: "يستطيع العميل مشاهدة ما يكتب خوف من خطأ" --
+     معاينة حيّة لقيمة الحقل الحالي (اسم الحقل + النص المكتوب لحد هلأ)
+     فوق صفوف لوحة المفاتيح مباشرة، تتحدّث مع كل ضغطة مفتاح -- بدل ما
+     يضطر المستخدم يبعد نظره لصندوق الحقل البعيد للتأكد من الكتابة. */
+  .lkb_preview{min-height:40px;margin-bottom:12px;padding:9px 16px;border-radius:10px;
+    background:rgba(255,255,255,.06);border:1px solid rgba(255,120,70,.3);
+    font-size:17px;color:#fff;display:flex;align-items:center;word-break:break-all}
+  .lkb_preview_label{color:#ffcfae;font-weight:700;margin-inline-end:8px;flex:0 0 auto}
+  .lkb_preview_placeholder{color:var(--txt-dim)}
   .lkb_row{display:flex;justify-content:center;gap:7px;margin-bottom:7px}
   .lkb_key{min-width:40px;height:40px;padding:0 10px;border-radius:7px;background:var(--pill);
     display:flex;align-items:center;justify-content:center;font-size:14.5px;color:#fff}
@@ -2989,6 +2992,11 @@ function closeLoginKeyboard(){
 function renderLoginKeyboard(){
   const wrap=$('login_kb'); if(!wrap) return;
   wrap.innerHTML='';
+  // معاينة حيّة لاسم الحقل + القيمة المكتوبة لحد هلأ -- راجع تعليق CSS
+  // .lkb_preview فوق لسبب إضافتها (طلب صريح من المستخدم).
+  const preview=document.createElement('div'); preview.className='lkb_preview'; preview.id='login_kb_preview';
+  wrap.appendChild(preview);
+  updateLoginKbPreview();
   const wideKeys=new Set(['SPACE','DONE','#+=','ABC']);
   currentKbRows().forEach(row=>{
     const rEl=document.createElement('div'); rEl.className='lkb_row';
@@ -3001,6 +3009,16 @@ function renderLoginKeyboard(){
     wrap.appendChild(rEl);
   });
   focusLoginKeyboard();
+}
+function updateLoginKbPreview(){
+  const prev=$('login_kb_preview'); const f=LOGIN.kb.field; if(!prev) return;
+  const lfield=f ? f.closest('.lfield') : null;
+  const labelEl=lfield ? lfield.querySelector('label') : null;
+  const label=labelEl ? labelEl.textContent : '';
+  const val=f ? f.value : '';
+  prev.innerHTML=(label?('<span class="lkb_preview_label">'+label+':</span>'):'')+
+    (val ? '<span class="lkb_preview_val">'+val.replace(/</g,'&lt;')+'</span>'
+         : '<span class="lkb_preview_placeholder">…</span>');
 }
 function focusLoginKeyboard(){
   const rows=document.querySelectorAll('#login_kb .lkb_row');
@@ -3026,13 +3044,14 @@ function loginKbPress(){
   const row=currentKbRows()[LOGIN.kb.r]; const k=row[LOGIN.kb.c]; const f=LOGIN.kb.field;
   if(!f) return;
   if(k==='DONE'){ loginExitEdit(); return; }
-  if(k==='⌫'){ f.value=f.value.slice(0,-1); return; }
+  if(k==='⌫'){ f.value=f.value.slice(0,-1); updateLoginKbPreview(); return; }
   if(k==='⇧'){ LOGIN.kb.shift=!LOGIN.kb.shift; renderLoginKeyboard(); return; }
-  if(k==='SPACE'){ f.value+=' '; return; }
+  if(k==='SPACE'){ f.value+=' '; updateLoginKbPreview(); return; }
   if(k==='#+='){ LOGIN.kb.page='symbols'; LOGIN.kb.r=0; LOGIN.kb.c=0; renderLoginKeyboard(); return; }
   if(k==='ABC'){ LOGIN.kb.page='letters'; LOGIN.kb.r=0; LOGIN.kb.c=0; renderLoginKeyboard(); return; }
   const ch=(LOGIN.kb.page==='letters' && LOGIN.kb.shift && /^[a-z]$/.test(k)) ? k.toUpperCase() : k;
   f.value+=ch;
+  updateLoginKbPreview();
 }
 /* لوحة مفاتيح افتراضية مستقلة لصندوق بحث التصفح (Live/Movies/Series/Sport) —
    نسخة موازية من LOGIN.kb، ومتعمّدين ما نعيد استخدام نفس الكود مباشرة تفاديًا
