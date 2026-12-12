@@ -5,8 +5,14 @@
          صراحة لأي تطبيق مش من متجر رسمي يطلب فتح شاشة تثبيت. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
+    <!-- طلب صريح من المستخدم (2026-12-12): حماية إضافية خوف سرقة/اختراق.
+         allowBackup="false" يمنع استخراج بيانات التطبيق (adb backup أو
+         نسخ احتياطي سحابي) حتى لو حد وصل فعليًا للجهاز فيزيائيًا مع USB
+         debugging مفعّلة. بيانات الاشتراك (Host/User/Pass) أصلًا مشفّرة
+         بـEncryptedSharedPreferences (راجع CredsStore بـindex.html +
+         saveCreds/getCreds بالأسفل)، وهاد طبقة حماية إضافية فوقها. -->
     <application
-        android:allowBackup="true"
+        android:allowBackup="false"
         android:label="@string/app_name"
         android:icon="@mipmap/ic_launcher"
         android:banner="@mipmap/ic_launcher"

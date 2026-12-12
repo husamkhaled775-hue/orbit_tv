@@ -657,10 +657,24 @@ class MainActivity : Activity() {
         f.listFiles()?.forEach { total += dirSize(it) }
         return total
     }
+    // طلب صريح من المستخدم (2026-12-12): "تنظيف التطبيق من ملفات زايدة" على
+    // جهاز العميل. ملف تحديث APK المنزّل (cacheDir/updates/update.apk) ما
+    // منقدر نحذفه فورًا بعد startActivity(installIntent) -- شاشة التثبيت
+    // (PackageInstaller) بتقرأه بشكل غير متزامن عبر FileProvider، فحذفه
+    // بهاللحظة ممكن يفشّل التثبيت. الحل الآمن: نحذفه بأول إقلاع تالي
+    // للتطبيق (سواء نجح التثبيت -- صار عندنا نسخة جديدة فعليًا -- أو
+    // انلغى -- مفيش داعي نحتفظ فيه، فحص التحديثات بيعيد تنزيله لو لسا محتاج).
+    private fun cleanupStaleUpdateApk() {
+        try {
+            val f = File(File(cacheDir, "updates"), "update.apk")
+            if (f.exists()) f.delete()
+        } catch (ignored: Exception) { }
+    }
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        cleanupStaleUpdateApk()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         // تم تجربة window.setFormat(PixelFormat.TRANSLUCENT) هون (نظريًا
         // الحل القياسي لتركيب شفافية بمستوى النافذة)، بس على جهاز المستخدم
