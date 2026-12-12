@@ -1056,23 +1056,26 @@ function renderHeroFor(it){
     LazyImg.loadNow(full);
   } else if(it.poster){
     // بلاغ حقيقي من المستخدم (صور من جهازه + صورة مرجعية Clayface بعتها
-    // كذا مرة، نسخة 131→132): لما العنوان ما عنده صورة خلفية أفقية حقيقية
-    // من TMDB (heroBackdrop) ومنستخدم صورة البوستر العمودية الخام
-    // (it.poster) بدالها: محاولة cover (قص شديد/zoom) رفضها، ومحاولة
-    // blur+contain بالنص (مربّع بنص الشاشة) رفضها برضه -- وضّح بالنص
-    // الأخير بالظبط يلي بده إياه، مطابق لنفس الصورة المرجعية يلي بعتها
-    // أكتر من مرة: "كتابة عاليسار والصورة على اليمين شرط اظهار الصورة
-    // كامل بدون قص ولا اظهار الخلفية السادة" -- يعني بدون طبقة blur
-    // إطلاقًا (خلفية صلبة/بسيطة بدالها، نفس it.bg المستخدم بالحالة التالتة
-    // تحت لما ما في صورة إطلاقًا)، والصورة الحقيقية (contain، بدون قص)
-    // محصورة بالجزء الأيمن بس من البانر (راجع #hero .hbg_fg: right:0;
-    // width:52%)، والنص (.hinfo) أصلًا عاليسار (inset-inline-start:104px).
-    bg.style.background=it.bg;
+    // كذا مرة، نسخة 131→133): رحلة تجربة/خطأ لحتى وصلنا للمطلوب بالظبط:
+    // (1) cover وحدها: قص شديد/zoom مرفوض. (2) blur+contain بالنص (مربّع
+    // بنص الشاشة): مرفوض. (3) خلفية صلبة (it.bg) بدل الـblur، مع الصورة
+    // الحقيقية محصورة بصندوق يمين: طلع شكل "مستطيل" واضح الحواف (الصورة
+    // contain جوا صندوقها بتسيب هوامش فاضية شفافة حوالين محتواها الفعلي،
+    // وبما إنه ما في طبقة blur تملاها، طلعت تبيّن اللون الصلب الفاضي
+    // وحواف حادة كأنها "قصّة" مستطيلة ملزوقة -- بالظبط يلي المستخدم رفضه
+    // بكلمته "شكل مستطيل" و"تمويه كامل" و"ما يظهر القص". الحل الصحيح: نرجّع
+    // طبقة .hbg_blur (نفس الصورة، مكبّرة ومموّهة، تملي البانر بالكامل
+    // حافة لحافة) تحت الصورة الحقيقية (.hbg_fg، contain بدون قص، محصورة
+    // عاليمين) -- فأي هامش فاضي داخل صندوق .hbg_fg (أو خارجه بالكامل) يبيّن
+    // نفس الصورة مموّهة بدل لون صلب، فتختفي الحواف الحادة/شكل المستطيل
+    // تمامًا، والصورة الحقيقية تضل واضحة وكاملة بدون أي قص بنفس الوقت.
+    const blur=document.createElement('div'); blur.className='hbg_blur';
+    blur.style.backgroundImage=POSTER_LOADING_BG; blur.dataset.src=it.poster;
     const fg=document.createElement('div'); fg.className='hbg_fg';
     fg.style.backgroundImage=POSTER_LOADING_BG; fg.dataset.src=it.poster;
-    bg.appendChild(fg);
+    bg.appendChild(blur); bg.appendChild(fg);
     $('hero').insertBefore(bg, $('hero').firstChild);
-    LazyImg.loadNow(fg);
+    LazyImg.loadNow(blur); LazyImg.loadNow(fg);
   } else {
     bg.style.background=it.bg;
     $('hero').insertBefore(bg, $('hero').firstChild);
