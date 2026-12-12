@@ -973,11 +973,10 @@ const homeRows = [
 let heroList = [TITLES[4],TITLES[5],TITLES[6]].map((t,i)=>mockItem(i+4,t));
 function updateHeroFromCatalog(movieItems, seriesItems){
   // طلب صريح من المستخدم (2026-12-12): "تغيير بانر عشر افلام او مسلسل
-  // وليس 2" -- البانر كان يدور بين 4 أفلام + 2 مسلسل بس (6 بالمجموع، وبما
-  // إنه مصدر "يعرض حاليًا" أحيانًا بيرجع أفلام ومسلسل أقل من هيك، كان
-  // يطلع عمليًا 2 بس بالتجربة). رفعناها لـ7 أفلام + 3 مسلسل (10 بالمجموع)
-  // لما يكون المصدر فيه هالقد عناوين.
-  const real=[...(movieItems||[]).slice(0,7), ...(seriesItems||[]).slice(0,3)];
+  // وليس 2/3" -- الكاب هون 10/10 كحد أقصى فقط (احتياطي)؛ العدد الفعلي
+  // (حتى 10 بالمجموع) بينضبط من المتصل (راجع loadHomeYearRows يلي
+  // بيكمّل من باقي الكتالوج العام لو "يعرض حاليًا" وحدها ما توصل 10).
+  const real=[...(movieItems||[]).slice(0,10), ...(seriesItems||[]).slice(0,10)];
   if(!real.length) return;
   // طلب حقيقي من المستخدم (فيديو حقيقي): صورة البانر كانت "تكبر" بعد كم
   // ثانية من فتح التطبيق، كل مرة من جديد — حتى بعد إصلاح وقت حفظ الكاش
@@ -2655,11 +2654,28 @@ function loadHomeYearRows(){
     // بيانات كافية)، منستبدل البانر بعناصره؛ لو لسا فاضي (أول فتحة قبل ما
     // المستخدم يفتح Movies/Series ولا مرة)، منرجع لمصدر البانر الاحتياطي
     // القديم (أول تصنيف، راجع updateHeroFromCatalog) — تدهور آمن، مش عطل.
-    if(nowRow && nowRow.items.length){
-      const nowMovies=nowRow.items.filter(it=>it.kind==='movie');
-      const nowSeries=nowRow.items.filter(it=>it.kind==='series');
-      updateHeroFromCatalog(nowMovies, nowSeries);
+    let nowMovies = nowRow ? nowRow.items.filter(it=>it.kind==='movie') : [];
+    let nowSeries = nowRow ? nowRow.items.filter(it=>it.kind==='series') : [];
+    // بلاغ حقيقي من المستخدم: "اول عشر صور بانر تغيير وليس 3" -- عمليًا،
+    // كتالوج المستخدم المحلي ما كان فيه 10 عناوين مطابقة لـ"يعرض حاليًا"
+    // بالذات (طلعت 3 بس)، فما كان البانر يوصل 10 أبدًا حتى لو الكود بيدعم
+    // لغاية 10. الحل: لو "يعرض حاليًا" وحدها أقل من 10، نكمّل الباقي من
+    // باقي الكتالوج العام (كل الأفلام/المسلسلات المحليين، مش بس المطابقين
+    // للسنة الحالية)، بدون تكرار نفس العنوان، لحتى نضمن وصول 10 عناوين
+    // بالبانر دايمًا (أو كل الكتالوج المتوفر لو أقل من 10 إجمالي).
+    const TARGET=10;
+    let total = nowMovies.length + nowSeries.length;
+    if(total < TARGET){
+      const usedIds = new Set([...nowMovies, ...nowSeries].map(it=>it.id));
+      const extraMovies = vodItems.filter(it=>!usedIds.has(it.id));
+      const extraSeries = seriesItems.filter(it=>!usedIds.has(it.id));
+      let mi=0, si=0;
+      while(total < TARGET && (mi < extraMovies.length || si < extraSeries.length)){
+        if(mi < extraMovies.length){ nowMovies.push(extraMovies[mi]); mi++; total++; }
+        if(total < TARGET && si < extraSeries.length){ nowSeries.push(extraSeries[si]); si++; total++; }
+      }
     }
+    if(nowMovies.length || nowSeries.length) updateHeroFromCatalog(nowMovies, nowSeries);
   }catch(e){ /* صفوف إضافية غير أساسية -- أي فشل هون ما يأثر على باقي الهوم */ }
 }
 // تحسين جودة/تناسق صور صف Top 10 تحديدًا — طلب صريح من المستخدم (صورة
