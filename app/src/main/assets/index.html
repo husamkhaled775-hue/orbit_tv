@@ -1182,7 +1182,7 @@ const SettingsStore = {
         {id:'live',name:'Live',show:true}, {id:'movies',name:'Movies',show:true},
         {id:'series',name:'Series',show:true}, {id:'sports',name:'Sports',show:true}
       ],
-      profiles:[{id:'p1',name:'Profile 1'}], activeProfile:'p1',
+      profiles:[{id:'p1',name:'Profile 1',server:'',username:'',password:''}], activeProfile:'p1',
       pin:'', pinLockEnabled:false, skipIntro:false,
       theme:'slate', accentPreset:'ember', dir:'ltr', bgTheme:'none',
       epgOffsetMinutes:0
@@ -1213,12 +1213,52 @@ const SettingsStore = {
       // وبتضل تشتغل بنفس السلوك (تسليم الفيديو لمشغّل مثبّت تلقائيًا بدون
       // نافذة اختيار — راجع openExternalPlayer بـMainActivity.kt).
       if(s.externalPlayer && s.externalPlayer!=='default') s.externalPlayer='external';
+      // ترقية لمرة وحدة فقط: طلب صريح من المستخدم إضافة دعم حتى 3 حسابات
+      // إكستريم (هوست/يوزر/باسورد) من الإعدادات. قبل هاي الميزة، "Profiles"
+      // كانت مجرّد أسماء بدون أي بيانات دخول فعلية (CredsStore كانت حساب
+      // وحيد عام لكل التطبيق). حتى حساب المستخدم الحالي (اللي مسجّل دخول
+      // فيه فعليًا هلأ) ما ينكسر أو يحتاج إعادة تسجيل دخول بعد التحديث، نعبّي
+      // أول بروفايل (p1) ببيانات CredsStore المحفوظة حاليًا، مرة وحدة بس —
+      // لو CredsStore لسا ما تعرّفت (ترتيب تحميل السكربت)، نسيب العلم بدون
+      // تفعيل ونعيد المحاولة بالمرة الجاية.
+      if(!s.profileCredsMigrated && typeof CredsStore!=='undefined'){
+        try{
+          const legacy=CredsStore.load();
+          if(legacy && legacy.server && s.profiles && s.profiles[0] && !s.profiles[0].server){
+            s.profiles[0].server=legacy.server;
+            s.profiles[0].username=legacy.username||'';
+            s.profiles[0].password=legacy.password||'';
+          }
+        }catch(e){}
+        s.profileCredsMigrated=true;
+        this.save(s);
+      }
       return s;
     }catch(e){ return this.defaults(); }
   },
   save(s){ try{ localStorage.setItem(this.KEY, JSON.stringify(s)); }catch(e){} },
   set(patch){ const s=this.load(); Object.assign(s,patch); this.save(s); return s; }
 };
+
+// دعم حتى 3 حسابات إكستريم (طلب صريح من المستخدم): كل حساب إله مفضلاته
+// وسجل مشاهدته الخاص (راجع FavStore وWatchProgress وHomeCacheStore تحت —
+// كل وحدة منهم صار مفتاح تخزينها مبني على هوية البروفايل الفعّال حاليًا
+// عبر profileStoreSuffix() تحت، بدل مفتاح ثابت واحد يتشارك فيه كل الحسابات).
+function activeProfileObj(){
+  const s=SettingsStore.load();
+  return (s.profiles||[]).find(p=>p.id===s.activeProfile) || (s.profiles||[])[0] || {id:'p1',name:'Profile 1'};
+}
+function profileStoreSuffix(){ return '::'+(activeProfileObj().id||'p1'); }
+// ترحيل لمرة وحدة بس لكل مفتاح قديم (بدون أي لاحقة بروفايل) لمفتاحه الجديد
+// الخاص بالبروفايل الأول (p1) — هيك بيانات المستخدم الحالية (مفضلات/سجل
+// مشاهدة/كاش هوم) ما تضيع بعد هالتحديث، وتنتقل تلقائيًا لحساب Profile 1.
+function migrateLegacyStoreKey(legacyKey, namespacedKey){
+  try{
+    if(localStorage.getItem(namespacedKey)!=null) return;
+    const old=localStorage.getItem(legacyKey);
+    if(old!=null) localStorage.setItem(namespacedKey, old);
+  }catch(e){}
+}
 
 function applySectionsToSidebar(){
   const s = SettingsStore.load();
@@ -1482,23 +1522,91 @@ function renderSectionsSettings(){
 }
 
 /* ---------------- Profiles ---------------- */
+// دعم حتى 3 حسابات إكستريم من صفحة Profiles (طلب صريح من المستخدم): كل
+// حساب هوست/يوزر/باسورد مستقل بالكامل، وله مفضلاته/سجل مشاهدته الخاص
+// (راجع FavStore/WatchProgress/HomeCacheStore فوق — صارت مبنية على هوية
+// البروفايل الفعّال). التبديل بين الحسابات بيسجّل دخول فوري بالحساب
+// الجديد ويرجع عالهوم (راجع switchToProfile تحت)، بدون المرور بشاشة
+// تسجيل الدخول الكاملة، إلا لو الحساب الجديد ما إله بيانات محفوظة بعد.
 function renderProfilesSettings(){
   const s = SettingsStore.load();
   const wrap=$('set_content'); wrap.innerHTML='<h2>Profiles</h2>';
   s.profiles.forEach(p=>{
-    wrap.appendChild(srow(p.name, p.id===s.activeProfile?'Active':'OK to switch',
-      p.id===s.activeProfile?'✓':'',
-      ()=>{ SettingsStore.set({activeProfile:p.id}); toast('Switched to '+p.name); renderSetContent(); focusSetContent(); }
+    const hasCreds = !!(p.server && p.username && p.password);
+    const isActive = p.id===s.activeProfile;
+    const sub = hasCreds ? (p.server+' • '+p.username) : 'No Xtream account added yet';
+    wrap.appendChild(srow(p.name, (isActive?'Active':'OK to switch')+' — '+sub,
+      isActive?'✓':'',
+      ()=>{
+        if(isActive) return;
+        if(!hasCreds){ toast("Add this account's login details first"); openProfileEditor(p); return; }
+        switchToProfile(p);
+      }
     ));
-  });
-  wrap.appendChild(srow('+ Add profile', '', '',
-    ()=>{
-      const full=SettingsStore.load();
-      const n=full.profiles.length+1;
-      full.profiles.push({id:'p'+Date.now(), name:'Profile '+n});
-      SettingsStore.save(full); renderSetContent(); focusSetContent();
+    wrap.appendChild(srow('Edit account details', hasCreds?'Change host / username / password':'Add host / username / password', '',
+      ()=>openProfileEditor(p)
+    ));
+    if(s.profiles.length>1 && !isActive){
+      wrap.appendChild(srow('Remove this account', 'Deletes its saved login, favorites and watch history', '',
+        ()=>{
+          const full=SettingsStore.load();
+          full.profiles = full.profiles.filter(x=>x.id!==p.id);
+          SettingsStore.save(full);
+          toast('Removed '+p.name);
+          renderSetContent(); focusSetContent();
+        }
+      ));
     }
-  ));
+  });
+  if(s.profiles.length<3){
+    wrap.appendChild(srow('+ Add account', 'Up to 3 Xtream accounts', '',
+      ()=>{
+        const full=SettingsStore.load();
+        const n=full.profiles.length+1;
+        full.profiles.push({id:'p'+Date.now(), name:'Profile '+n, server:'', username:'', password:''});
+        SettingsStore.save(full); renderSetContent(); focusSetContent();
+      }
+    ));
+  } else {
+    wrap.appendChild(srow('Maximum of 3 accounts reached', 'Remove one to add another', '', ()=>{}));
+  }
+}
+function openProfileEditor(p){
+  showLogin({mode:'editProfile', profileId:p.id, server:p.server, username:p.username, password:p.password});
+}
+// تبديل الحساب الفعّال: تسجيل دخول فوري بالحساب الجديد (بدون شاشة تسجيل
+// دخول كاملة) ورجوع فوري للهوم — بس أول نصفّر محتوى الهوم بالذاكرة لحظيًا
+// (قبل ما نحمّل كاش/كتالوج الحساب الجديد) حتى ما تبين ولا لحظة أفلام
+// الحساب القديم، متل ما أكّد المستخدم إنه بده كل حساب منفصل تمامًا.
+async function switchToProfile(p){
+  if(!(p.server && p.username && p.password)){ toast("Add this account's login details first"); openProfileEditor(p); return; }
+  SettingsStore.set({activeProfile:p.id});
+  const creds={server:p.server, username:p.username, password:p.password};
+  CredsStore.save(creds);
+  AccountInfo.save(null);
+  closeSettings();
+  for(let i=0;i<homeRows.length;i++){
+    const old=homeRows[i];
+    homeRows[i] = {id:old&&old.id, title:(old&&old.title)||'', items:[]};
+  }
+  heroList = [];
+  const homeCache=HomeCacheStore.load(); // المفتاح صار يشاور لكاش الحساب الجديد (activeProfile تبدّل فوق)
+  if(homeCache){
+    if(Array.isArray(homeCache.homeRows) && homeCache.homeRows.length) homeCache.homeRows.forEach((r,i)=>{ if(r) homeRows[i]=r; });
+    if(Array.isArray(homeCache.heroList) && homeCache.heroList.length) heroList=homeCache.heroList;
+  }
+  renderRows();
+  screen='home'; focusNav(); startHeroRotation();
+  toast('Switching to '+p.name+'…');
+  try{
+    const info = await Xtream.auth(creds);
+    if(info && info.user_info && Number(info.user_info.auth)===1){
+      AccountInfo.save(info.user_info);
+      loadCatalog(creds);
+    } else if(screen==='home'){
+      showLogin({server:creds.server, username:creds.username, msg:'Could not log in to this account — check its details'});
+    }
+  }catch(e){ toast('Connection failed while switching accounts'); }
 }
 
 /* ---------------- Parental Lock (PIN) ---------------- */
@@ -1870,9 +1978,10 @@ function handleSettingsKey(e, K){
    (إعداد محفوظ فعليًا بـSettingsStore).
    ============================================================ */
 const FavStore = {
-  KEY:'orbit_favorites_v1',
-  load(){ try{ return JSON.parse(localStorage.getItem(this.KEY)||'[]'); }catch(e){ return []; } },
-  save(a){ try{ localStorage.setItem(this.KEY, JSON.stringify(a)); }catch(e){} },
+  LEGACY_KEY:'orbit_favorites_v1',
+  key(){ const k=this.LEGACY_KEY+profileStoreSuffix(); migrateLegacyStoreKey(this.LEGACY_KEY, k); return k; },
+  load(){ try{ return JSON.parse(localStorage.getItem(this.key())||'[]'); }catch(e){ return []; } },
+  save(a){ try{ localStorage.setItem(this.key(), JSON.stringify(a)); }catch(e){} },
   has(id){ return this.load().includes(id); },
   toggle(id){ let a=this.load(); a = a.includes(id) ? a.filter(x=>x!==id) : a.concat([id]); this.save(a); }
 };
@@ -2368,20 +2477,22 @@ const CatalogStore = {
 // التطبيق (قبل حتى ما نتأكد من الشبكة) بدل البيانات الوهمية — فتصير الصورة
 // صح من أول لحظة فتح، وبعدين تتحدّث بهدوء بالأحدث لما الكتالوج الحقيقي يوصل.
 const HomeCacheStore = {
-  KEY:'orbit_home_cache_v1',
+  LEGACY_KEY:'orbit_home_cache_v1',
+  key(){ const k=this.LEGACY_KEY+profileStoreSuffix(); migrateLegacyStoreKey(this.LEGACY_KEY, k); return k; },
   save(homeRowsVal, heroListVal){
-    try{ localStorage.setItem(this.KEY, JSON.stringify({homeRows:homeRowsVal, heroList:heroListVal})); }catch(e){}
+    try{ localStorage.setItem(this.key(), JSON.stringify({homeRows:homeRowsVal, heroList:heroListVal})); }catch(e){}
   },
-  load(){ try{ return JSON.parse(localStorage.getItem(this.KEY)||'null'); }catch(e){ return null; } }
+  load(){ try{ return JSON.parse(localStorage.getItem(this.key())||'null'); }catch(e){ return null; } }
 };
 
 // نموذج بيانات "متابعة المشاهدة" — جاهز فعليًا (قراءة/كتابة/ترتيب حسب آخر
 // استخدام)، بس هلأ رح يضل فاضي: ما في مشغّل فيديو حقيقي بعد بـORBIT TV يقدر
 // يسجّل نقطة التوقف أثناء التشغيل (خطوة لاحقة منفصلة). تصريح صريح، مش تخمين.
 const WatchProgress = {
-  KEY:'xtream_progress_v1',
-  load(){ try{ return JSON.parse(localStorage.getItem(this.KEY)||'{}'); }catch(e){ return {}; } },
-  save(map){ try{ localStorage.setItem(this.KEY, JSON.stringify(map)); }catch(e){} },
+  LEGACY_KEY:'xtream_progress_v1',
+  key(){ const k=this.LEGACY_KEY+profileStoreSuffix(); migrateLegacyStoreKey(this.LEGACY_KEY, k); return k; },
+  load(){ try{ return JSON.parse(localStorage.getItem(this.key())||'{}'); }catch(e){ return {}; } },
+  save(map){ try{ localStorage.setItem(this.key(), JSON.stringify(map)); }catch(e){} },
   set(id, data){ if(!id) return; const m=this.load(); m[id]=Object.assign({ts:Date.now()}, data); this.save(m); },
   remove(id){ if(!id) return; const m=this.load(); if(m[id]){ delete m[id]; this.save(m); } },
   get(id){ if(!id) return null; return this.load()[id]||null; },
@@ -2634,7 +2745,7 @@ async function refreshCatalogAndCleanup(){
    نفس نمط "تظليل بصري أثناء التصفح + دخول وضع تحرير صريح فقط بزر OK" المُثبت
    من إصلاح علّة "الريموت ميت" بمشروع سابق: أبدًا ما ننادي .focus() حقيقي على
    حقل إلا من ضغطة OK مباشرة، لا من مجرّد تنقّل بالريموت. */
-const LOGIN = { idx:0, editing:false, busy:false, kb:{field:null, page:'letters', r:0, c:0, shift:false} };
+const LOGIN = { idx:0, editing:false, busy:false, mode:'login', profileId:null, kb:{field:null, page:'letters', r:0, c:0, shift:false} };
 // صفحتان للوحة المفاتيح الافتراضية (ragged — طول متفاوت لكل صف): حروف+أرقام
 // أساسية، وصفحة رموز كاملة (كل اشي يلزم بكتابة سيرفر/يوزر/باسورد: -_&*#!+=
 // الخ) يتنقّل بينهم بمفتاح #+= / ABC. ⇧=Shift، ⌫=Backspace، SPACE=مسافة،
@@ -2810,14 +2921,42 @@ function setLoginStatus(msg, kind){
 function showLogin(opts){
   opts=opts||{};
   screen='login'; LOGIN.idx=0; LOGIN.editing=false;
+  // وضع "editProfile" (دعم 3 حسابات إكستريم — طلب صريح من المستخدم): نفس
+  // شاشة تسجيل الدخول بالضبط (نفس لوحة المفاتيح المجرّبة بالريموت)، بس
+  // لتعديل بيانات حساب محدد من صفحة Profiles بالإعدادات، مش لتسجيل دخول
+  // جديد. راجع doLogin تحت لمعرفة وين بتروح البيانات بكل وضع.
+  LOGIN.mode = opts.mode||'login';
+  LOGIN.profileId = opts.profileId||null;
   $('login').classList.remove('off');
   $('lf_server').value=opts.server||'';
   $('lf_user').value=opts.username||'';
-  $('lf_pass').value='';
+  $('lf_pass').value=opts.password||'';
   setLoginStatus(opts.msg||'', opts.msg?'err':'');
   loginFocusApply();
 }
 function hideLogin(){ $('login').classList.add('off'); }
+// يحفظ بيانات حساب إكستريم بروفايل محدد (راجع renderProfilesSettings)
+function saveProfileCreds(profileId, creds){
+  const s=SettingsStore.load();
+  const p=(s.profiles||[]).find(x=>x.id===profileId);
+  if(!p) return;
+  p.server=creds.server; p.username=creds.username; p.password=creds.password;
+  SettingsStore.save(s);
+}
+// يرجّع لصفحة Profiles بالإعدادات (بعد حفظ/إلغاء تعديل حساب) بدل ما يرجع
+// لأول صفحة إعدادات (Player Settings) متل openSettings العادية
+function returnToProfilesSettings(){
+  screen='settings'; $('settings').classList.remove('off');
+  SET.zone='content'; SET.cat='profiles';
+  SET.sideIdx = Math.max(0, SET_CATS.findIndex(c=>c.id==='profiles'));
+  SET.contentFoc=0;
+  renderSetSide(); renderSetContent(); focusSetContent();
+}
+function cancelProfileEdit(){
+  hideLogin();
+  LOGIN.mode='login'; LOGIN.profileId=null;
+  returnToProfilesSettings();
+}
 
 async function doLogin(){
   if(LOGIN.busy) return;
@@ -2844,8 +2983,33 @@ async function doLogin(){
     if(info.user_info.status && info.user_info.status!=='Active'){
       setLoginStatus('Account status: '+info.user_info.status,'err'); LOGIN.busy=false; return;
     }
+    // وضع تعديل حساب من صفحة Profiles (دعم 3 حسابات إكستريم) — نحفظ بيانات
+    // الحساب هون بس، وما نروح لـ"home" إلا لو هاد الحساب هو الفعّال فعليًا
+    // (عشان ما نقاطع تصفّح المستخدم لو كان يعدّل حساب تاني غير اللي شغّال فيه).
+    if(LOGIN.mode==='editProfile' && LOGIN.profileId){
+      saveProfileCreds(LOGIN.profileId, creds);
+      hideLogin();
+      if(LOGIN.profileId===activeProfileObj().id){
+        CredsStore.save(creds);
+        AccountInfo.save(info.user_info);
+        toast('Account updated — subscription expires '+AccountInfo.expiryLabel());
+        LOGIN.mode='login'; LOGIN.profileId=null;
+        screen='home'; focusNav();
+        loadCatalog(creds);
+      } else {
+        toast('Account saved');
+        LOGIN.mode='login'; LOGIN.profileId=null;
+        returnToProfilesSettings();
+      }
+      LOGIN.busy=false;
+      return;
+    }
     CredsStore.save(creds);
     AccountInfo.save(info.user_info);
+    // نزامن أول تسجيل دخول عادي (أو إعادة دخول بعد انتهاء الجلسة) مع
+    // البروفايل الفعّال حاليًا بالإعدادات، حتى صفحة Profiles تعكس هاد
+    // الحساب تلقائيًا بدون ما يحتاج المستخدم يدخله يدويًا مرتين.
+    saveProfileCreds(activeProfileObj().id, creds);
     hideLogin(); screen='home'; focusNav();
     toast('Logged in — subscription expires '+AccountInfo.expiryLabel());
     loadCatalog(creds);
@@ -2865,7 +3029,13 @@ function handleLoginKey(e, K){
     else if(K.K_OK){ loginKbPress(); }
     return;
   }
-  if(isBackKey(e)) return;
+  if(isBackKey(e)){
+    // وضع تعديل حساب من صفحة Profiles: Back يلغي ويرجع لصفحة Profiles،
+    // بدل ما يضل بلا تأثير متل شاشة تسجيل الدخول العادية (راجع
+    // window.onNativeBackKey لنفس المنطق على زر الريموت الفعلي).
+    if(LOGIN.mode==='editProfile') cancelProfileEdit();
+    return;
+  }
   const list=loginControls();
   if(K.K_UP){ LOGIN.idx=Math.max(0,LOGIN.idx-1); loginFocusApply(); }
   else if(K.K_DOWN){ LOGIN.idx=Math.min(list.length-1,LOGIN.idx+1); loginFocusApply(); }
@@ -4180,6 +4350,7 @@ boot();
 window.onNativeBackKey = function(){
   if(screen==='login'){
     if(LOGIN.editing){ loginExitEdit(); return true; }
+    if(LOGIN.mode==='editProfile'){ cancelProfileEdit(); return true; }
     return false;
   }
   if(screen==='browse'){
