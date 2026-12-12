@@ -559,7 +559,14 @@
   #player.ui-hidden .pl_bottom{opacity:0}
   .pl_status{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);
     font-size:15px;color:#fff;background:rgba(0,0,0,.6);padding:14px 22px;border-radius:12px;text-align:center}
-  .pl_bottom{margin:0 60px 50px;background:rgba(10,10,12,.82);border-radius:14px;padding:16px 22px;backdrop-filter:blur(6px)}
+  /* علّة حقيقية مؤكّدة بصورة فعلية من جهاز المستخدم: شريط التقدّم/الوقت كان
+     يطلع فوق الشاشة بدل تحتها. السبب: #player فوق flex مع
+     justify-content:space-between، وبحالة التشغيل العادي (.pl_status فاضي،
+     مافي غير .pl_bottom كابن وحيد) — فالمواصفة بتحط العنصر الوحيد عند
+     flex-start (فوق) مش عند flex-end (تحت) زي ما كنا نتوقع. margin-top:auto
+     يحل الموضوع نهائيًا ويضمن إنه .pl_bottom دايمًا ملتصق بأسفل الشاشة، سواء
+     كان وحيد أو جنب .pl_status، بدل الاعتماد على عدد العناصر. */
+  .pl_bottom{margin:auto 60px 50px;background:rgba(10,10,12,.82);border-radius:14px;padding:16px 22px;backdrop-filter:blur(6px)}
   .pl_bar{height:5px;border-radius:3px;background:rgba(255,255,255,.15);overflow:hidden;margin-bottom:10px}
   .pl_bar .pl_fill{height:100%;background:var(--accent)}
   .pl_time{font-size:13px;color:var(--txt-dim)}
@@ -569,9 +576,12 @@
      صوت أثناء التشغيل). ما منلمس اسم الفيلم (يضل مخفي تمامًا متل ما هو،
      تأكيد صريح تاني من المستخدم بنفس المحادثة) — فقط القائمة نفسها.
      تُفتح بزر الريموت "Info/Guide" وقت شاشة المشغّل (راجع التعامل مع
-     e.key==='Info' تحت، وhandlePlayerKey/TRACKS). */
-  #trackmenu{position:fixed;top:60px;right:60px;z-index:255;min-width:300px;
-    max-width:380px;max-height:72vh;background:rgba(10,10,12,.92);border-radius:14px;
+     e.key==='Info' تحت، وhandlePlayerKey/TRACKS).
+     الموضع تحت (bottom) مش فوق (top) — طلب صريح وصورة فعلية من المستخدم،
+     بنفس نمط شريط التشغيل (.pl_bottom) وبنفس منطق الفيديو/الصورة المرجعية
+     يلي كل عناصر التحكّم فيها لاصقة بأسفل الشاشة. */
+  #trackmenu{position:fixed;bottom:60px;right:60px;z-index:255;min-width:300px;
+    max-width:380px;max-height:60vh;background:rgba(10,10,12,.92);border-radius:14px;
     padding:6px 0;backdrop-filter:blur(8px);pointer-events:none;overflow:hidden;
     display:flex;flex-direction:column}
   #trackmenu.off{display:none}
