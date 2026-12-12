@@ -2600,6 +2600,17 @@ function loadHomeYearRows(){
     const nextRow=buildYearRow('year_next',String(currentYear+1),all,currentYear+1);
     if(nowRow) homeRows[4]=nowRow;
     if(nextRow) homeRows[5]=nextRow;
+    // طلب صريح من المستخدم (2026-12-12): بانر الهوم الدوّار بدو يختار
+    // عناوينه من "يعرض حاليًا" بالذات (مش من أول تصنيف بس، زي قبل)، من
+    // أول ما تفتح الهوم. لو الصف هاد موجود (قاعدة الكتالوج المحلية فيها
+    // بيانات كافية)، منستبدل البانر بعناصره؛ لو لسا فاضي (أول فتحة قبل ما
+    // المستخدم يفتح Movies/Series ولا مرة)، منرجع لمصدر البانر الاحتياطي
+    // القديم (أول تصنيف، راجع updateHeroFromCatalog) — تدهور آمن، مش عطل.
+    if(nowRow && nowRow.items.length){
+      const nowMovies=nowRow.items.filter(it=>it.kind==='movie');
+      const nowSeries=nowRow.items.filter(it=>it.kind==='series');
+      updateHeroFromCatalog(nowMovies, nowSeries);
+    }
   }catch(e){ /* صفوف إضافية غير أساسية -- أي فشل هون ما يأثر على باقي الهوم */ }
 }
 // تحسين جودة/تناسق صور صف Top 10 تحديدًا — طلب صريح من المستخدم (صورة
@@ -2744,9 +2755,13 @@ async function loadHomePreviewRows(creds, vodCats, seriesCats){
     homeRows[1]=buildContinueWatchingRow([...movieItems, ...seriesItems]);
     if(movieItems.length) homeRows[2]={id:'trending', title:'Latest Movies', items:movieItems};
     if(seriesItems.length) homeRows[3]={id:'popular', title:'Latest Series', items:seriesItems};
+    // ملاحظة ترتيب مهمة: نبني البانر الاحتياطي (أول تصنيف) الأول، وبعده
+    // loadHomeYearRows() يلي ممكن "يستبدله" بمصدر "يعرض حاليًا" الأفضل لو
+    // متوفر — لو عكسنا الترتيب، نداء updateHeroFromCatalog هون كان رح
+    // يلغي اختيار "يعرض حاليًا" ويرجّعه لأول تصنيف (نفس البلاغ الأصلي).
+    updateHeroFromCatalog(movieItems, seriesItems);
     loadHomeYearRows();
     renderRows();
-    updateHeroFromCatalog(movieItems, seriesItems);
     HomeCacheStore.save(homeRows, heroList);
     if(zone==='row'){
       if(rowIdx>=homeRows.length) rowIdx=homeRows.length-1;
