@@ -53,17 +53,21 @@
 
   /* ---------------- الشريط الجانبي (نظام Plex: شريط أيقونات مطوي، يتمدد
      ويُظهر التسميات فقط لما يكون التركيز عليه) ---------------- */
+  /* طلب صريح من المستخدم (صورة مرجعية لتطبيق تاني، 2026-12-12): تصغير
+     أيقونات/صناديق الهوم بشكل عام — شريط التنقل الجانبي صار أضيق وأزرار
+     أصغر (كان 76px/44px/22px، صار 64px/38px/18px) عشان ياخد مساحة أقل
+     ويركّز الانتباه على محتوى الهوم نفسه، زي الصورة المرجعية. */
   #nav{position:absolute;top:0;inset-inline-start:0;bottom:0;z-index:50;display:flex;flex-direction:column;
-    align-items:flex-start;gap:6px;padding:26px 14px;width:76px;overflow:hidden;
+    align-items:flex-start;gap:5px;padding:22px 10px;width:64px;overflow:hidden;
     background:linear-gradient(90deg,rgba(0,0,0,.85) 0%,rgba(0,0,0,.55) 70%,transparent 100%);
     transition:width .18s ease}
-  #nav.expanded{width:220px}
-  .navbtn{display:flex;align-items:center;gap:10px;height:44px;width:100%;padding:0 11px;
-    border-radius:22px;color:var(--txt-dim);flex-shrink:0;cursor:pointer}
-  .navbtn svg{width:22px;height:22px;flex-shrink:0}
-  .navbtn .lbl{font-size:15px;font-weight:600;max-width:0;overflow:hidden;opacity:0;
+  #nav.expanded{width:190px}
+  .navbtn{display:flex;align-items:center;gap:9px;height:38px;width:100%;padding:0 9px;
+    border-radius:19px;color:var(--txt-dim);flex-shrink:0;cursor:pointer}
+  .navbtn svg{width:18px;height:18px;flex-shrink:0}
+  .navbtn .lbl{font-size:13px;font-weight:600;max-width:0;overflow:hidden;opacity:0;
     white-space:nowrap;transition:max-width .18s ease,opacity .12s ease}
-  #nav.expanded .navbtn .lbl{max-width:150px;opacity:1;margin-inline-start:2px}
+  #nav.expanded .navbtn .lbl{max-width:130px;opacity:1;margin-inline-start:2px}
   .navbtn.foc{background:var(--pill);color:var(--txt)}
   .navbtn.active{color:var(--accent)}
   .navbtn.active.foc{background:rgba(255,90,31,.16)}
@@ -106,9 +110,6 @@
      بالـDOM (جوا .hbg يلي بينحط أول عنصر بـ#hero عبر insertBefore) حتى
      .hgrad/.hinfo/.hdots (موجودين بالـHTML الثابت بعده) يضلوا فوقه، وإلا
      أي z-index صريح هون رح يغطّي التدرّج الداكن والنص فوق البانر بالكامل. */
-  #hero .hvid{position:absolute;top:50%;left:50%;width:100vw;height:56.25vw;min-height:100vh;min-width:177.78vh;
-    transform:translate(-50%,-50%)}
-  #hero .hvid iframe{width:100%;height:100%;border:0;pointer-events:none}
   #hero .hbg{position:absolute;inset:0;transition:opacity .5s ease;opacity:1}
   #hero .hbg_blur{position:absolute;inset:-5%;background-size:cover;background-position:center;
     filter:blur(28px) brightness(.5);transform:scale(1.08)}
@@ -133,7 +134,7 @@
   #hero .hgrad{position:absolute;inset:0;
     background:linear-gradient(0deg,var(--bg) 0%,rgba(11,12,16,.2) 55%,rgba(11,12,16,.55) 100%),
     linear-gradient(90deg,rgba(11,12,16,.85) 0%,rgba(11,12,16,.25) 45%,transparent 75%)}
-  #hero .hinfo{position:absolute;inset-inline-start:104px;bottom:26px;max-width:640px;z-index:2}
+  #hero .hinfo{position:absolute;inset-inline-start:92px;bottom:26px;max-width:640px;z-index:2}
   #hero .htitle{font-size:34px;font-weight:800;letter-spacing:.5px;line-height:1.05;
     text-shadow:0 2px 10px rgba(0,0,0,.6);margin-bottom:8px}
   #hero .hmeta{display:flex;align-items:center;gap:10px;font-size:14px;color:var(--txt-dim);
@@ -143,7 +144,7 @@
   #hero .hgenre{font-size:14px;color:var(--accent2);font-weight:600;margin-bottom:6px}
   #hero .hdesc{font-size:14px;line-height:1.45;color:rgba(255,255,255,.85);
     display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-  #hero .hdots{position:absolute;inset-inline-start:104px;bottom:10px;z-index:2;display:flex;gap:6px}
+  #hero .hdots{position:absolute;inset-inline-start:92px;bottom:10px;z-index:2;display:flex;gap:6px}
   #hero .hdots i{width:7px;height:7px;border-radius:50%;background:rgba(255,255,255,.3);
     display:inline-block;font-style:normal}
   #hero .hdots i.on{background:var(--accent)}
@@ -181,16 +182,20 @@
   body.player-active #applogo{display:none}
 
   /* ---------------- صفوف البوسترات ---------------- */
+  /* طلب صريح من المستخدم (صورة مرجعية، 2026-12-12): تصغير خانات/بوسترات
+     صفوف الهوم (كانت 168px، صارت 140px) حتى يطلع حجمها أقرب للصورة
+     المرجعية — ما بتأثر على شاشات التصفح (Browse) لأنها بتستخدم كلاس
+     .gcard منفصل، بس صفوف الهوم (.card) هون. */
   #rows{position:relative;z-index:1;padding-top:18px;padding-bottom:40px}
-  .row{margin-bottom:26px}
-  .row .rhead{padding-block:0;padding-inline:104px 40px;font-size:17px;font-weight:700;margin-bottom:10px}
-  .row .rscroll{display:flex;gap:14px;padding-inline:104px 40px;padding-block:0 10px;overflow:visible}
-  .card{flex-shrink:0;width:168px;cursor:pointer;transform:scale(1);transition:transform .15s ease}
+  .row{margin-bottom:22px}
+  .row .rhead{padding-block:0;padding-inline:92px 40px;font-size:15px;font-weight:700;margin-bottom:9px}
+  .row .rscroll{display:flex;gap:12px;padding-inline:92px 40px;padding-block:0 10px;overflow:visible}
+  .card{flex-shrink:0;width:140px;cursor:pointer;transform:scale(1);transition:transform .15s ease}
   /* بوسترات الأفلام/المسلسلات: نسبة 2:3 الصحيحة + CenterCrop (تملأ
      البطاقة بالكامل بدون تمديد ولا فراغات) */
-  .card .poster{width:168px;aspect-ratio:2/3;border-radius:8px;position:relative;overflow:hidden;
-    box-shadow:0 4px 14px rgba(0,0,0,.4);display:flex;align-items:flex-end;padding:8px;
-    font-size:12.5px;font-weight:700;color:rgba(255,255,255,.92);
+  .card .poster{width:140px;aspect-ratio:2/3;border-radius:7px;position:relative;overflow:hidden;
+    box-shadow:0 4px 14px rgba(0,0,0,.4);display:flex;align-items:flex-end;padding:7px;
+    font-size:11.5px;font-weight:700;color:rgba(255,255,255,.92);
     text-shadow:0 1px 4px rgba(0,0,0,.7);background-size:cover;background-position:center}
   .card .cname{margin-top:7px;font-size:13px;color:var(--txt-dim);white-space:nowrap;
     overflow:hidden;text-overflow:ellipsis}
@@ -206,12 +211,12 @@
      الرقم موضعه مطلق تحت البوستر بإزاحة لليسار فيبيّن جزء منه خلف حافة
      البوستر (overlap)، والبوستر نفسه منزاح شوي لليمين (margin-inline-start)
      عشان يصير فيه مسافة كافية يبيّن فيها الرقم. */
-  .card.t10{width:208px;position:relative}
-  .card.t10 .t10_num{position:absolute;inset-inline-start:-8px;bottom:-4px;z-index:0;
-    font-size:86px;font-weight:900;line-height:1;color:transparent;
+  .card.t10{width:176px;position:relative}
+  .card.t10 .t10_num{position:absolute;inset-inline-start:-6px;bottom:-4px;z-index:0;
+    font-size:72px;font-weight:900;line-height:1;color:transparent;
     -webkit-text-stroke:2.5px rgba(255,255,255,.55);pointer-events:none;
     font-family:Arial,Helvetica,sans-serif}
-  .card.t10 .poster{position:relative;z-index:1;margin-inline-start:48px;width:168px}
+  .card.t10 .poster{position:relative;z-index:1;margin-inline-start:40px;width:140px}
   .card.t10.foc .t10_num{-webkit-text-stroke-color:var(--accent)}
 
   ::-webkit-scrollbar{display:none}
@@ -1038,10 +1043,6 @@ function renderHeroFor(it){
     bg.style.background=it.bg;
     $('hero').insertBefore(bg, $('hero').firstChild);
   }
-  // تريلر يوتيوب حقيقي فوق صورة الخلفية (لو TMDB عندها وحدة لهاد العنوان) —
-  // async ومعزولة تمامًا عن باقي هالدالة، فاي تأخير/فشل فيها ما بيأثر إطلاقًا
-  // على عرض الصورة/العنوان/الوصف يلي فوق، اللي ظاهرين أصلًا فورًا.
-  enrichHeroTrailer(it);
 }
 // البانر صار عرض الشاشة كاملة (100vh) وTop 10/باقي الصفوف تحته بتوصلهم
 // بالتمرير (#home_scroll) — لما المستخدم يرجع من الصفوف لزر الشريط الجانبي
@@ -2037,45 +2038,10 @@ function detailActions(item){
   return acts;
 }
 
-/* ---------------- فيديو تريلر حقيقي فوق البانر (طلب صريح من المستخدم،
-   فيديو مرجعي من تطبيق MBC/Shahid، 2026-12-12 — "بدي الواجهة كاملة ريلز،
-   وإذا بدي انزل للأسفل ألقى باقي ما فيه هوم"): مش شاشة منفصلة — بانر الهوم
-   نفسه (#hero، صار عرض الشاشة كاملة فوق بالـCSS) يشغّل تريلر يوتيوب حقيقي
-   (من TMDB، نفس مصدر trailerUrl المستخدم أصلًا بزر "Trailer" بشاشة
-   التفاصيل) أوتوماتيك وبصوت مكتوم فوق العنوان الحالي بالبانر، بدل صورة
-   ثابتة فقط. العناوين يلي TMDB ما عندها تريلر إلها بتضل تعرض صورة
-   الخلفية/البوستر العادية بدون أي فيديو — مش خطأ، هاد طبيعي. */
-const HERO_TRAILER_CACHE = {};
-async function enrichHeroTrailer(it){
-  if(!it || (it.kind!=='movie' && it.kind!=='series')) return;
-  let key = HERO_TRAILER_CACHE[it.id];
-  if(key===undefined){
-    try{
-      const tm = await Tmdb.fetchForItem(it);
-      const m = tm && tm.trailerUrl ? tm.trailerUrl.match(/[?&]v=([\w-]{6,})/) : null;
-      key = m ? m[1] : null;
-    }catch(e){ key=null; }
-    HERO_TRAILER_CACHE[it.id]=key;
-  }
-  // لسا نفس العنصر معروض بالبانر؟ (المستخدم ممكن يكون دار/تنقّل قبل ما
-  // جواب TMDB يوصل) — لو تبدّل، نتجاهل الجواب حتى ما يطلع فيديو عنوان
-  // غلط فوق عنوان تاني.
-  if(!key || heroList[heroIdx]!==it) return;
-  if(screen!=='home') return; // الهوم مش ظاهر حاليًا (المستخدم جوا شاشة تانية) — ما داعي نحمّل فيديو ما حد شايفه
-  const hero=$('hero'); if(!hero) return;
-  const bg = hero.querySelector('.hbg'); if(!bg) return;
-  if(bg.querySelector('.hvid')) return; // انحط أصلًا (نداء مكرر)
-  const vid=document.createElement('div'); vid.className='hvid';
-  // youtube-nocookie.com (دومين التضمين الخصوصي الرسمي من غوغل) بدل
-  // youtube.com العادي — مُصمَّم تحديدًا للتضمين جوا تطبيقات/صفحات تانية
-  // وبيتعامل أحسن مع سياقات WebView المحدودة (أقل اعتماد على origin حقيقي
-  // https ما بنقدر نوفّره من file://). هاد مع منع الهروب الكامل من
-  // الـWebView (MainActivity.kt's shouldOverrideUrlLoading) أفضل محاولتين
-  // ممكنتين من الكود بدون جهاز حقيقي قدامي للتجربة المباشرة.
-  vid.innerHTML = '<iframe src="https://www.youtube-nocookie.com/embed/'+key+'?autoplay=1&mute=1&loop=1&playlist='+key+
-    '&controls=0&modestbranding=1&rel=0&playsinline=1&iv_load_policy=3" allow="autoplay; encrypted-media" allowfullscreen></iframe>';
-  bg.appendChild(vid);
-}
+/* ---------------- (أُزيل 2026-12-12): كان هون تريلر يوتيوب حقيقي فوق
+   البانر (iframe مُضمّن). المستخدم جرّبه على جهازه الحقيقي وطلع عم "يهرب"
+   لتطبيق يوتيوب الخارجي (مش قابل للحل بثقة من الكود بدون جهازه)، فطلب
+   صراحة نشيله ونرجع لصورة الخلفية الثابتة بس — هاد القرار النهائي. */
 
 // طلب صريح من المستخدم: اختيار قناة مباشرة (Live) من شاشة التصفّح لازم يشغّلها
 // فورًا (زي أي تطبيق IPTV عادي)، من غير ما يمر أول بشاشة "تفاصيل" فاضية
