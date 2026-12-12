@@ -374,6 +374,19 @@ class MainActivity : Activity() {
             .setAudioAttributes(audioAttributes, /* handleAudioFocus= */ true)
             .build()
         playerView.player = p
+        // بلاغ حقيقي من المستخدم: أول قناة لايف يفتحها بعد ما يفتح التطبيق
+        // بتطلع صورة بس بدون تشغيل فعلي (لازم يضغط OK يدويًا حتى تمشي)، وبعد
+        // هيك كل القنوات التالية تشتغل عادي من أول فتح بدون أي تدخّل. هاد
+        // نمط معروف بـExoPlayer/Media3 مع handleAudioFocus=true فوق: طلب
+        // تركيز الصوت (Audio Focus) أول تشغيل بعد فتح التطبيق مباشرة ممكن
+        // يُرفض لحظيًا من نظام أندرويد (خدمة الصوت لسا ما خلصت تجهّز)، فـ
+        // Media3 بيوقف playWhenReady تلقائيًا بصمت (الصورة تفك تشفيرها
+        // وتظهر عادي، بس التشغيل الفعلي متوقف) — بالضبط نفس اللي بيصلحه
+        // ضغط OK يدويًا (resumePlayback تحت بيعيد playWhenReady=true، وبهاي
+        // المرة الخدمة جاهزة فيوافق). منعالجها آليًا هون: لو السبب تحديدًا
+        // فقدان/رفض تركيز الصوت، نعيد المحاولة مرة وحدة تلقائيًا بعد تأخير
+        // بسيط بدل ما ننتظر المستخدم يتدخّل يدويًا.
+        var focusRetried = false
         p.addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(state: Int) {
                 val s = when (state) {
@@ -388,6 +401,17 @@ class MainActivity : Activity() {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 if (isPlaying) { startPosTicker(); notifyPlayerState("playing", null) }
                 else stopPosTicker()
+            }
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                if (!playWhenReady &&
+                    reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS &&
+                    !focusRetried
+                ) {
+                    focusRetried = true
+                    posTickHandler.postDelayed({
+                        try { if (exo === p) p.playWhenReady = true } catch (ignored: Throwable) { }
+                    }, 400)
+                }
             }
             override fun onPlayerError(error: PlaybackException) {
                 stopPosTicker()

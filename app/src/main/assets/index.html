@@ -921,6 +921,15 @@ function enrichHeroPosters(list){
       if(heroList!==list) return; // كتالوج/بانر تبدّل قبل ما يوصل الجواب
       it.heroBackdrop=hiRes;
       if(heroList[heroIdx]===it) renderHeroFor(it);
+      // طلب صريح من المستخدم (صورة حقيقية): كان يشوف "تبديل حجم/جودة صورة"
+      // واضح بعد كم ثانية من فتح التطبيق — السبب الحقيقي: HomeCacheStore
+      // كانت تُحفظ فورًا بعد التحميل الأولي (أيقونة المزوّد الخام)، قبل ما
+      // تهريب TMDB (هون وبـenrichTop10Posters تحت) توصل وتحسّن الصورة. يعني
+      // كل فتح تطبيق جديد كان يعرض النسخة الخام المحفوظة بالكاش، وبعدين
+      // يتبدّل بهدوء للنسخة المحسّنة — بالضبط متل أول مرة، كل مرة. نعيد
+      // حفظ الكاش هون كمان أول ما صورة TMDB توصل فعليًا، حتى الفتحة الجاية
+      // تاخد مباشرة النسخة النهائية المحسّنة من أول لحظة بدون أي "قفزة".
+      HomeCacheStore.save(homeRows, heroList);
     }).catch(()=>{});
   });
 }
@@ -2411,11 +2420,16 @@ function enrichTop10Posters(row){
       it.poster=hiRes;
       const sc=$('rsc_0'); const card=sc && sc.children[i];
       const posterEl = card && card.querySelector('.poster');
-      if(!posterEl) return;
-      posterEl.style.backgroundImage = POSTER_LOADING_BG;
-      posterEl.classList.remove('img-loaded');
-      posterEl.dataset.src = hiRes;
-      LazyImg.loadNow(posterEl);
+      if(posterEl){
+        posterEl.style.backgroundImage = POSTER_LOADING_BG;
+        posterEl.classList.remove('img-loaded');
+        posterEl.dataset.src = hiRes;
+        LazyImg.loadNow(posterEl);
+      }
+      // نفس سبب التعليق بـenrichHeroPosters فوق بالضبط: نعيد حفظ الكاش أول
+      // ما بوستر TMDB (الحجم/الجودة الصحيحة) يوصل فعليًا، حتى الفتحة الجاية
+      // للتطبيق تاخد مباشرة النسخة النهائية من أول لحظة.
+      HomeCacheStore.save(homeRows, heroList);
     }).catch(()=>{});
   });
 }
