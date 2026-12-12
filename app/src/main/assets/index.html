@@ -2066,8 +2066,14 @@ async function enrichHeroTrailer(it){
   const bg = hero.querySelector('.hbg'); if(!bg) return;
   if(bg.querySelector('.hvid')) return; // انحط أصلًا (نداء مكرر)
   const vid=document.createElement('div'); vid.className='hvid';
-  vid.innerHTML = '<iframe src="https://www.youtube.com/embed/'+key+'?autoplay=1&mute=1&loop=1&playlist='+key+
-    '&controls=0&modestbranding=1&rel=0&playsinline=1" allow="autoplay" allowfullscreen></iframe>';
+  // youtube-nocookie.com (دومين التضمين الخصوصي الرسمي من غوغل) بدل
+  // youtube.com العادي — مُصمَّم تحديدًا للتضمين جوا تطبيقات/صفحات تانية
+  // وبيتعامل أحسن مع سياقات WebView المحدودة (أقل اعتماد على origin حقيقي
+  // https ما بنقدر نوفّره من file://). هاد مع منع الهروب الكامل من
+  // الـWebView (MainActivity.kt's shouldOverrideUrlLoading) أفضل محاولتين
+  // ممكنتين من الكود بدون جهاز حقيقي قدامي للتجربة المباشرة.
+  vid.innerHTML = '<iframe src="https://www.youtube-nocookie.com/embed/'+key+'?autoplay=1&mute=1&loop=1&playlist='+key+
+    '&controls=0&modestbranding=1&rel=0&playsinline=1&iv_load_policy=3" allow="autoplay; encrypted-media" allowfullscreen></iframe>';
   bg.appendChild(vid);
 }
 
