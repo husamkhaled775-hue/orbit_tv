@@ -991,23 +991,22 @@ function renderHeroFor(it){
     $('hero').insertBefore(bg, $('hero').firstChild);
     LazyImg.loadNow(full);
   } else if(it.poster){
-    // طلب صريح من المستخدم (مرّتين): البانر فوق الصفحة الرئيسية لازم يعرض
-    // صور حقيقية للأفلام/المسلاسات كاملة وواضحة، مش مقصوصة/مزومة لدرجة ما
-    // تبيّن الممثلين. راجع التعليق الكامل بالـCSS فوق (.hbg_blur/.hbg_fg)
-    // للسبب: صورة البوستر طولانية والبانر عريض، فـbackground-size:cover
-    // وحدها كانت تقص جزء كبير. هلأ طبقتين: خلفية مموّهة مكبّرة (تملي
-    // الصندوق بدون فراغ) + صورة البوستر الحقيقية فوقها كاملة بدون أي قص.
-    // نفس نمط التحميل الهادئ المعتمد بكل مكان: خلفية محايدة فورًا، والصورة
-    // الحقيقية تتحمّل فوقها بدون وميض لوني. البانر ظاهر فعليًا من أول لحظة
-    // (مش لازم تمرير/scroll)، فمنحمّل الطبقتين فورًا (loadNow) بدل ما ننتظر
-    // IntersectionObserver يلي صمّم لعناصر برا الشاشة.
-    const blur=document.createElement('div'); blur.className='hbg_blur';
-    const fg=document.createElement('div'); fg.className='hbg_fg';
-    blur.style.backgroundImage=POSTER_LOADING_BG; blur.dataset.src=it.poster;
-    fg.style.backgroundImage=POSTER_LOADING_BG; fg.dataset.src=it.poster;
-    bg.appendChild(blur); bg.appendChild(fg);
+    // طلب صريح من المستخدم (فيديو حقيقي، 2026-12-12): لما البانر يدور بين
+    // العناوين، عناوين عندها صورة TMDB أفقية (heroBackdrop) كانت تطلع كبيرة
+    // تملي الشاشة بالعرض، وعناوين تانية بدون تطابق TMDB (غالبًا محتوى محلي/
+    // عربي مش موجود بقاعدة TMDB) كانت تستخدم الأسلوب القديم (blur+contain)
+    // فتطلع صورتها الحقيقية صغيرة بنص الشاشة محاطة بسواد — يعني حجم البانر
+    // "بيتغيّر" فعليًا حسب العنوان الحالي بالتدوير، مش مشكلة توقيت/كاش متل
+    // قبل. المستخدم أكّد: بدو البانر عرض الشاشة كاملة دايمًا لكل العناوين
+    // (وTop 10 والباقي يبقوا تحت، يوصلهم بالريموت/scroll زي ما هو). هلأ
+    // منستخدم نفس طبقة cover الواحدة المستخدمة لصور TMDB الأفقية (راجع فرع
+    // heroBackdrop فوق) حتى لصورة البوستر العمودية الخام، حتى يطلع حجم
+    // البانر موحّد دايمًا بغض النظر عن مصدر الصورة.
+    const full=document.createElement('div'); full.className='hbg_backdrop';
+    full.style.backgroundImage=POSTER_LOADING_BG; full.dataset.src=it.poster;
+    bg.appendChild(full);
     $('hero').insertBefore(bg, $('hero').firstChild);
-    LazyImg.loadNow(blur); LazyImg.loadNow(fg);
+    LazyImg.loadNow(full);
   } else {
     bg.style.background=it.bg;
     $('hero').insertBefore(bg, $('hero').firstChild);
